@@ -1,0 +1,145 @@
+{
+  "id": "qa06Errors",
+  "name": "QA 06 Errors",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Stage errors\nEvery stage has this workflow set as its Error Workflow. A failure counts as a retry: the orchestrator repeats the stage and stops the run when the limit is used up.",
+        "width": 520,
+        "height": 150,
+        "color": 7
+      },
+      "id": "dd71fc5c-3110-48ab-ad95-87a31fc32189",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "67fda0a2-053a-4a72-a37f-9beb115c165f",
+      "name": "Workflow error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_runs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "execution_id",
+              "condition": "eq",
+              "keyValue": "={{ String(($json.execution || {}).id || 'none') }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "id": "6c7dad4e-dec3-4da8-aab6-9a4eb10da1c3",
+      "name": "Find run",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Turns a stage workflow failure into an event for the orchestrator. The orchestrator counts it like a retry.\nconst run = $input.first().json;\nconst err = $('Workflow error').first().json;\nconst e = (err.execution && err.execution.error) || {};\nconst flow = (err.workflow && err.workflow.name) || 'unknown workflow';\nreturn [{ json: { event: 'error', run_id: run.run_id, step: run.step, message: `${flow}: ${e.message || 'unknown error'}` } }];"
+      },
+      "id": "ce7d3b5a-f838-4186-a2eb-ae8f12637233",
+      "name": "Error event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "qa01Orchestrator",
+          "cachedResultName": "QA 01 Orchestrator"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "65f9e3cd-473a-4708-a815-dfec1417ef74",
+      "name": "Notify orchestrator",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        680,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Workflow error": {
+      "main": [
+        [
+          {
+            "node": "Find run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find run": {
+      "main": [
+        [
+          {
+            "node": "Error event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error event": {
+      "main": [
+        [
+          {
+            "node": "Notify orchestrator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "active": false,
+  "tags": [],
+  "versionId": "919dceab-54a3-497e-a3ac-12bb87616f28",
+  "meta": {}
+}

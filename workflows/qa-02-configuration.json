@@ -1,0 +1,71 @@
+{
+  "id": "qa02Config",
+  "name": "QA 02 Configuration",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Stages and rules\nThe only place where you change the order of stages and the transition rules. After a change, raise `version` and publish the workflow. The version number goes into every decision in the `qa_decisions` table.",
+        "width": 520,
+        "height": 160,
+        "color": 7
+      },
+      "id": "918af4a0-2c88-4e19-a20e-83210e967840",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "f62b50e4-0cb0-4e42-a89d-bc12a20e55b3",
+      "name": "Called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// THE ONLY PLACE WHERE YOU CHANGE STAGES AND RULES.\n//\n// New stage: add an object to the stages list and give the ID of the workflow that runs it.\n// Rule:      check = name of a function from the \"QA 03 Rules\" workflow,\n//            on_fail = drop_item | retry | goto (with target_stage) | stop.\n// executor:  name of a field from profile.executors. For the value \"human\" the stage has no time limit.\nconst config = {\n  version: '1',\n  pipelines: {\n    demo: {\n      stages: [\n        {\n          stage: 1, name: 'Findings', workflow_id: 'qa11TrialFindings', executor: 'explore', if_empty_go_to: 3,\n          rules: [\n            { id: 'D1-01', check: 'min_value_limit', params: { field: 'reproduced_count', limit: 'min_reproductions' }, on_fail: 'drop_item' },\n            { id: 'D1-02', check: 'in_scope', on_fail: 'drop_item' },\n            { id: 'D1-03', check: 'items_have_fields', params: { fields: ['title', 'spec_ref', 'evidence'] }, on_fail: 'retry' },\n            { id: 'D1-04', check: 'unique_ids', on_fail: 'retry' },\n            { id: 'D1-05', check: 'max_items_limit', params: { limit: 'max_new_bugs' }, on_fail: 'stop' },\n          ],\n        },\n        {\n          stage: 2, name: 'Fixes', workflow_id: 'qa12TrialFixes', executor: 'fix',\n          rules: [\n            { id: 'D2-01', check: 'has_fields', params: { fields: ['meta.build', 'meta.executor'] }, on_fail: 'retry' },\n            { id: 'D2-02', check: 'covers_input', on_fail: 'retry' },\n            { id: 'D2-03', check: 'files_in_sources', on_fail: 'stop' },\n          ],\n        },\n        {\n          stage: 3, name: 'Retest', workflow_id: 'qa13TrialRetest', executor: 'verify',\n          rules: [\n            { id: 'D3-01', check: 'build_matches', params: { stage: 2 }, on_fail: 'stop' },\n            { id: 'D3-02', check: 'executor_differs', params: { stage: 2 }, on_fail: 'stop' },\n            { id: 'D3-03', check: 'no_denied_actions', on_fail: 'retry' },\n            { id: 'D3-04', check: 'covers_input', on_fail: 'retry' },\n            { id: 'D3-05', check: 'known_results', on_fail: 'retry' },\n            { id: 'D3-06', check: 'every_item_has_evidence', on_fail: 'retry' },\n            { id: 'D3-07', check: 'no_failed_items', on_fail: 'goto', target_stage: 2 },\n          ],\n        },\n      ],\n    },\n  },\n};\nreturn [{ json: { config } }];"
+      },
+      "id": "608be4f3-f7f4-4ab6-a31a-030c13f9a808",
+      "name": "Stage configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Stage configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "active": false,
+  "tags": [],
+  "versionId": "6e527c6d-8549-4889-ae13-c475fe115fb3",
+  "meta": {}
+}

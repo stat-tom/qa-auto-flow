@@ -1,0 +1,2324 @@
+{
+  "id": "qa01Orchestrator",
+  "name": "QA 01 Orchestrator",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Orchestrator\nThe only workflow that launches stages. The next stage starts only when the previous one has submitted its result and the rules have accepted it.\n\nYou change stages and rules in **QA 02 Configuration**, projects in the **qa_projects** table. You do not need to change anything here.",
+        "width": 560,
+        "height": 220,
+        "color": 7
+      },
+      "id": "10bf5895-c025-4c50-a74d-a547c4973803",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### The form has no login\nBefore you connect real stages, turn on Basic Auth in the form or do not expose n8n outside your computer.",
+        "width": 300,
+        "height": 140,
+        "color": 3
+      },
+      "id": "31d67901-013c-46eb-af60-6212b0c32a7c",
+      "name": "Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### New run\nChecks the project profile and launches the first stage.",
+        "width": 1540,
+        "height": 320,
+        "color": 4
+      },
+      "id": "36ce7278-1996-4632-adcd-96b9be0950ef",
+      "name": "Note 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        700,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Result, error or timeout\nClaims the run, checks the checksum and the rules, saves the decision, and only then launches the next stage.",
+        "width": 2640,
+        "height": 420,
+        "color": 5
+      },
+      "id": "78752d1c-ba12-4697-a4e8-62131aa1260c",
+      "name": "Note 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        700,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Start a QA run",
+        "formDescription": "Enter the project name from the qa_projects table. To resume a stopped run, enter only its ID in the last field.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Project",
+              "placeholder": "demo"
+            },
+            {
+              "fieldLabel": "Sprint",
+              "placeholder": "e.g. Sprint 1"
+            },
+            {
+              "fieldLabel": "Scope",
+              "placeholder": "what this run should cover"
+            },
+            {
+              "fieldLabel": "Resume run",
+              "placeholder": "ID of the stopped run"
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false,
+          "path": "qa-start",
+          "respondWithOptions": {
+            "values": {
+              "respondWith": "text",
+              "formSubmittedText": "Accepted. You can see the run state in the qa_runs table."
+            }
+          }
+        }
+      },
+      "id": "2f432582-6f68-4dfb-a46b-3e0995b857f5",
+      "name": "Start form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        -400,
+        0
+      ],
+      "webhookId": "bf87d71c-9a96-48f1-a8f4-0eb6eec34712"
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "b057d771-3f95-4892-a2e7-5863aff21554",
+      "name": "Event from another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -400,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One event format, whether it came from the form or from another workflow.\nconst j = $input.first().json;\nconst pick = (...names) => {\n  for (const n of names) if (j[n] !== undefined && j[n] !== null && j[n] !== '') return j[n];\n  return '';\n};\nconst EXPECTED = { result: 'running', error: 'running', timeout: 'running', stuck: 'checking', resume: 'stopped' };\nconst resumeId = String(pick('Resume run', 'resume_run_id')).trim();\nconst event = j.event || (resumeId ? 'resume' : 'start');\nif (event !== 'start' && !EXPECTED[event]) throw new Error('Unknown event: ' + event);\n\nconst project = String(pick('Project', 'project')).trim();\nconst stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');\nconst suffix = Math.random().toString(36).slice(2, 6);\nconst slug = project.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'no-project';\nconst runId = String((event === 'resume' && resumeId) || j.run_id || `${slug}-${stamp}-${suffix}`);\n\nconst step = Number(j.step);\nif (!['start', 'resume'].includes(event) && !(step > 0)) throw new Error('Event without a step number');\n\nreturn [{ json: {\n  event,\n  run_id: runId,\n  project,\n  sprint: String(pick('Sprint', 'sprint')),\n  scope: String(pick('Scope', 'scope')),\n  expected_status: EXPECTED[event] || '',\n  step_min: event === 'resume' ? 0 : step || 0,\n  step_max: event === 'resume' ? 1000000000 : step || 0,\n  artifact_id: Number(j.artifact_id) || 0,\n  message: String(j.message || ''),\n  claim: String($execution.id),\n} }];"
+      },
+      "id": "c6c6f806-97f6-491a-a708-1cb2fe9772d8",
+      "name": "Normalize event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -120,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "qa02Config",
+          "cachedResultName": "QA 02 Configuration"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "5c77eaf8-70c4-4622-a84e-e700b5518aa5",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        120,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4bb5c0ff-c1f0-4665-ae50-bcf1b57f8b25",
+              "leftValue": "={{ $('Normalize event').first().json.event === 'start' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "564abfe0-efac-40d4-aba6-927c506be153",
+      "name": "New run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        360,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_projects"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "project",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize event').first().json.project }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "id": "d8ba98bf-7dde-422f-a8e8-599f65ea16e1",
+      "name": "Get project",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        760,
+        -220
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const LIMITS = { max_revisions: 3, max_fix_rounds: 3, max_new_bugs: 25, min_reproductions: 2, stage_timeout_min: 60 };\nconst limitsOf = (profile) => ({ ...LIMITS, ...((profile && profile.limits) || {}) });\nconst parse = (text, fallback) => { try { const v = JSON.parse(text); return v === null ? fallback : v; } catch (e) { return fallback; } };\n// A stage performed by a human has no time limit, so the deadline is empty.\nconst deadlineFor = (stageDef, profile) => {\n  const who = stageDef.executor ? ((profile.executors || {})[stageDef.executor]) : '';\n  if (who === 'human') return '';\n  return new Date(Date.now() + limitsOf(profile).stage_timeout_min * 60000).toISOString();\n};\nconst buildTask = (run, stageDef, profile, input, context, feedback) => ({\n  workflow_id: stageDef.workflow_id,\n  run_id: run.run_id, project: run.project, sprint: run.sprint, scope: run.scope,\n  stage: run.stage, stage_name: stageDef.name, step: run.step,\n  revision: run.revision, fix_round: run.fix_round,\n  profile, input, context, feedback,\n});\nconst ev = $('Normalize event').first().json;\nconst config = $('Configuration').first().json.config;\nconst row = $input.first().json;\nconst errors = [];\nlet profile = {};\nlet pipeline = null;\n\nif (!row.project) {\n  errors.push(`project \"${ev.project}\" not found in the qa_projects table`);\n} else if (row.active !== true) {\n  errors.push(`project \"${ev.project}\" is disabled`);\n} else {\n  profile = parse(row.profile, null);\n  if (!profile || typeof profile !== 'object') {\n    errors.push('the profile is not valid JSON');\n    profile = {};\n  } else {\n    if (!['test', 'staging'].includes(profile.environment)) {\n      errors.push(`environment \"${profile.environment}\" is not allowed, allowed: test, staging`);\n    }\n    pipeline = config.pipelines[profile.pipeline] || null;\n    if (!pipeline) errors.push(`unknown pipeline \"${profile.pipeline}\"`);\n    for (const [name, value] of Object.entries(limitsOf(profile))) {\n      if (typeof value !== 'number' || !(value >= 0)) errors.push(`limit ${name} must be a non-negative number`);\n    }\n    const ex = profile.executors || {};\n    if (ex.fix && ex.fix === ex.verify) errors.push('fixes and verification must be done by different executors');\n    if ((profile.human_approval || []).length) errors.push('human_approval is not supported yet, leave the list empty');\n  }\n}\n\nconst ok = errors.length === 0;\nconst first = ok ? pipeline.stages[0] : null;\nconst run = {\n  run_id: ev.run_id, project: ev.project, sprint: ev.sprint, scope: ev.scope,\n  pipeline: String(profile.pipeline || ''),\n  status: ok ? 'running' : 'stopped',\n  stage: ok ? first.stage : 0, step: ok ? 1 : 0, revision: 0, fix_round: 0,\n  claimed_by: '', execution_id: '',\n  deadline_at: ok ? deadlineFor(first, profile) : '',\n  reason: ok ? '' : 'Invalid profile: ' + errors.join('; '),\n  input: '{}', feedback: '[]', open_items: '[]', dropped_items: '[]',\n  profile: JSON.stringify(profile),\n};\nreturn [{ json: { ok, run, task: ok ? buildTask(run, first, profile, {}, {}, []) : null } }];"
+      },
+      "id": "88930f42-322a-446a-a53d-e6d4b51fed1c",
+      "name": "Check profile",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_runs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_id": "={{ $json.run.run_id }}",
+            "project": "={{ $json.run.project }}",
+            "sprint": "={{ $json.run.sprint }}",
+            "scope": "={{ $json.run.scope }}",
+            "pipeline": "={{ $json.run.pipeline }}",
+            "status": "={{ $json.run.status }}",
+            "stage": "={{ $json.run.stage }}",
+            "step": "={{ $json.run.step }}",
+            "revision": "={{ $json.run.revision }}",
+            "fix_round": "={{ $json.run.fix_round }}",
+            "claimed_by": "={{ $json.run.claimed_by }}",
+            "execution_id": "={{ $json.run.execution_id }}",
+            "deadline_at": "={{ $json.run.deadline_at }}",
+            "reason": "={{ $json.run.reason }}",
+            "input": "={{ $json.run.input }}",
+            "feedback": "={{ $json.run.feedback }}",
+            "open_items": "={{ $json.run.open_items }}",
+            "dropped_items": "={{ $json.run.dropped_items }}",
+            "profile": "={{ $json.run.profile }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "project",
+              "displayName": "project",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sprint",
+              "displayName": "sprint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "scope",
+              "displayName": "scope",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "pipeline",
+              "displayName": "pipeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "stage",
+              "displayName": "stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "step",
+              "displayName": "step",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "revision",
+              "displayName": "revision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "fix_round",
+              "displayName": "fix_round",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "claimed_by",
+              "displayName": "claimed_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "deadline_at",
+              "displayName": "deadline_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "input",
+              "displayName": "input",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "feedback",
+              "displayName": "feedback",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "open_items",
+              "displayName": "open_items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "dropped_items",
+              "displayName": "dropped_items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "profile",
+              "displayName": "profile",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d0fb18a5-8f06-4094-a99e-e126546ccb6b",
+      "name": "Save run",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "37a5c3bf-6c1e-456b-a393-80aa2c7a1983",
+              "leftValue": "={{ $('Check profile').first().json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "802e51cb-270a-4c4b-ae2f-317cca3fcf5c",
+      "name": "Profile valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1420,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The stage receives only the task, without the orchestrator working data.\nreturn [{ json: $('Check profile').first().json.task }];"
+      },
+      "id": "ed80bdad-4e29-48ef-a3f2-fd172c206293",
+      "name": "Start task",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1660,
+        -310
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_runs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "run_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize event').first().json.run_id }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize event').first().json.expected_status }}"
+            },
+            {
+              "keyName": "step",
+              "condition": "gte",
+              "keyValue": "={{ $('Normalize event').first().json.step_min }}"
+            },
+            {
+              "keyName": "step",
+              "condition": "lte",
+              "keyValue": "={{ $('Normalize event').first().json.step_max }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "checking",
+            "claimed_by": "={{ $('Normalize event').first().json.claim }}",
+            "deadline_at": "={{ new Date(Date.now() + 10 * 60000).toISOString() }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "project",
+              "displayName": "project",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "sprint",
+              "displayName": "sprint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "scope",
+              "displayName": "scope",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "pipeline",
+              "displayName": "pipeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "stage",
+              "displayName": "stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "step",
+              "displayName": "step",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "revision",
+              "displayName": "revision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "fix_round",
+              "displayName": "fix_round",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "claimed_by",
+              "displayName": "claimed_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "deadline_at",
+              "displayName": "deadline_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "input",
+              "displayName": "input",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "feedback",
+              "displayName": "feedback",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "open_items",
+              "displayName": "open_items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "dropped_items",
+              "displayName": "dropped_items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "profile",
+              "displayName": "profile",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "166a2929-2c1d-4399-a909-1ecbf77828f4",
+      "name": "Claim run",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        760,
+        200
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_runs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "run_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize event').first().json.run_id }}"
+            },
+            {
+              "keyName": "claimed_by",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize event').first().json.claim }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "id": "fe099b0f-2f3e-43e1-a1d5-5626c393c9c8",
+      "name": "Read claimed run",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        980,
+        200
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bab0daca-a7f6-4aad-a6fc-bac119b711f7",
+              "leftValue": "={{ Boolean($json.run_id) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2b4e521c-5516-497e-a0f8-6ec63313fb4d",
+      "name": "Run claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "77c8ac86-8326-466c-a0f5-7066cdc768bd",
+      "name": "Duplicate or late, end",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1420,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_artifacts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "run_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.run_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "2dd5419a-65eb-4c33-aa1e-ee23f8cb8c91",
+      "name": "Get stage results",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1420,
+        160
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const LIMITS = { max_revisions: 3, max_fix_rounds: 3, max_new_bugs: 25, min_reproductions: 2, stage_timeout_min: 60 };\nconst limitsOf = (profile) => ({ ...LIMITS, ...((profile && profile.limits) || {}) });\nconst parse = (text, fallback) => { try { const v = JSON.parse(text); return v === null ? fallback : v; } catch (e) { return fallback; } };\n// A stage performed by a human has no time limit, so the deadline is empty.\nconst deadlineFor = (stageDef, profile) => {\n  const who = stageDef.executor ? ((profile.executors || {})[stageDef.executor]) : '';\n  if (who === 'human') return '';\n  return new Date(Date.now() + limitsOf(profile).stage_timeout_min * 60000).toISOString();\n};\nconst buildTask = (run, stageDef, profile, input, context, feedback) => ({\n  workflow_id: stageDef.workflow_id,\n  run_id: run.run_id, project: run.project, sprint: run.sprint, scope: run.scope,\n  stage: run.stage, stage_name: stageDef.name, step: run.step,\n  revision: run.revision, fix_round: run.fix_round,\n  profile, input, context, feedback,\n});\n// Gathers everything the rules and the decision need: run, stage, result and the results of earlier stages.\nconst ev = $('Normalize event').first().json;\nconst config = $('Configuration').first().json.config;\nconst run = $('Read claimed run').first().json;\nconst artifacts = $input.all().map((i) => i.json).filter((a) => a.run_id);\n\nconst pipeline = config.pipelines[run.pipeline];\nconst stageDef = pipeline ? pipeline.stages.find((s) => s.stage === run.stage) : null;\n\nconst context = {};\nfor (const a of artifacts.filter((x) => x.status === 'accepted').sort((x, y) => x.step - y.step)) {\n  context[String(a.stage)] = parse(a.accepted, {});\n}\nconst artifact = ev.event === 'result'\n  ? artifacts.find((a) => a.id === ev.artifact_id && a.step === run.step) || null\n  : null;\n\nreturn [{ json: {\n  needs_rules: Boolean(artifact && stageDef),\n  artifact_id: artifact ? artifact.id : 0,\n  artifact_sha: artifact ? artifact.sha256 : '',\n  payload_text: artifact ? artifact.payload : '',\n  rules: stageDef ? stageDef.rules : [],\n  if_empty_go_to: stageDef ? stageDef.if_empty_go_to || 0 : 0,\n  profile: parse(run.profile, {}),\n  input: parse(run.input, {}),\n  context,\n} }];"
+      },
+      "id": "f98aa70f-ea3f-4090-adab-959fec2c8f63",
+      "name": "Prepare evaluation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1640,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "08162a91-f773-43d3-ab9d-b7c856fcefa2",
+              "leftValue": "={{ $json.needs_rules }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4213fd26-07d1-44be-ae18-a0a4a9ab0c11",
+      "name": "Result to evaluate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1860,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hash",
+        "type": "SHA256",
+        "binaryData": false,
+        "value": "={{ $json.payload_text }}",
+        "dataPropertyName": "sha_now",
+        "encoding": "hex"
+      },
+      "id": "6645317d-e7db-48ff-acb0-d28b37b71f2d",
+      "name": "Compute checksum",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        2080,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "qa03Rules",
+          "cachedResultName": "QA 03 Rules"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c0a04fa3-02f5-4b4b-ac21-ee268c3e3610",
+      "name": "Rules",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2300,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const LIMITS = { max_revisions: 3, max_fix_rounds: 3, max_new_bugs: 25, min_reproductions: 2, stage_timeout_min: 60 };\nconst limitsOf = (profile) => ({ ...LIMITS, ...((profile && profile.limits) || {}) });\nconst parse = (text, fallback) => { try { const v = JSON.parse(text); return v === null ? fallback : v; } catch (e) { return fallback; } };\n// A stage performed by a human has no time limit, so the deadline is empty.\nconst deadlineFor = (stageDef, profile) => {\n  const who = stageDef.executor ? ((profile.executors || {})[stageDef.executor]) : '';\n  if (who === 'human') return '';\n  return new Date(Date.now() + limitsOf(profile).stage_timeout_min * 60000).toISOString();\n};\nconst buildTask = (run, stageDef, profile, input, context, feedback) => ({\n  workflow_id: stageDef.workflow_id,\n  run_id: run.run_id, project: run.project, sprint: run.sprint, scope: run.scope,\n  stage: run.stage, stage_name: stageDef.name, step: run.step,\n  revision: run.revision, fix_round: run.fix_round,\n  profile, input, context, feedback,\n});\n// Turns the rule verdict or an event into one decision and a new run state.\nconst ev = $('Normalize event').first().json;\nconst config = $('Configuration').first().json.config;\nconst run = $('Read claimed run').first().json;\nconst prep = $('Prepare evaluation').first().json;\nconst profile = prep.profile;\nconst limits = limitsOf(profile);\nconst pipeline = config.pipelines[run.pipeline];\nconst stages = pipeline ? pipeline.stages : [];\nconst defOf = (n) => stages.find((s) => s.stage === n);\nconst current = defOf(run.stage);\nconst following = current ? stages[stages.indexOf(current) + 1] : undefined;\n\nconst EMPTY = { decision: 'stop', failed_rules: [], dropped: [], accepted: null, target_stage: 0, bad_items: [], skip_to: 0 };\nlet v = $input.first().json.verdict;\nif (!v) {\n  const rule = (id, on_fail, detail) => ({ id, check: ev.event, on_fail, target_stage: 0, detail, bad_items: [] });\n  if (!current) v = { ...EMPTY, failed_rules: [rule('Z-00', 'stop', `Stage ${run.stage} does not exist in the pipeline \"${run.pipeline}\"`)] };\n  else if (ev.event === 'error') v = { ...EMPTY, decision: 'retry', failed_rules: [rule('Z-01', 'retry', 'The stage ended with an error: ' + (ev.message || 'no description'))] };\n  else if (ev.event === 'timeout') v = { ...EMPTY, failed_rules: [rule('Z-02', 'stop', `No stage result within the allotted time (${limits.stage_timeout_min} min)`)] };\n  else if (ev.event === 'stuck') v = { ...EMPTY, failed_rules: [rule('Z-03', 'stop', 'The orchestrator stopped working during the rule check')] };\n  else if (ev.event === 'resume') v = { ...EMPTY, decision: 'resume' };\n  else v = { ...EMPTY, failed_rules: [rule('Z-04', 'stop', 'The stage result was not found in the qa_artifacts table')] };\n}\n\nconst why = v.failed_rules.map((f) => `${f.id}: ${f.detail}`).join('; ');\nconst feedback = v.failed_rules.map(({ id, check, detail }) => ({ id, check, detail }));\nconst openItems = parse(run.open_items, []);\nconst droppedItems = parse(run.dropped_items, []).concat(v.dropped.map((x) => ({ ...x, stage: run.stage })));\n\nlet decision = v.decision;\nlet reason = why;\nlet target = null;\nlet next = { revision: 0, fix_round: run.fix_round, input: v.accepted || {}, feedback: [] };\nlet accept = false;\n\nif (decision === 'retry' && run.revision >= limits.max_revisions) {\n  decision = 'stop';\n  reason = `Revision limit reached (${limits.max_revisions}). ${why}`;\n}\nif (decision === 'goto' && run.fix_round >= limits.max_fix_rounds) {\n  decision = 'pass';\n  reason = `Fix round limit reached (${limits.max_fix_rounds}), the bug stays open. ${why}`;\n  for (const id of v.bad_items) if (!openItems.includes(id)) openItems.push(id);\n}\nif (decision === 'goto' && !defOf(v.target_stage)) {\n  decision = 'stop';\n  reason = `A rule sends the run to stage ${v.target_stage}, which is not in the configuration`;\n}\nif (v.skip_to && !defOf(v.skip_to)) {\n  decision = 'stop';\n  reason = `if_empty_go_to points to stage ${v.skip_to}, which is not in the configuration`;\n}\n\nif (decision === 'pass' || decision === 'drop_item') {\n  accept = true;\n  target = v.skip_to ? defOf(v.skip_to) : following || null;\n} else if (decision === 'retry') {\n  target = current;\n  next = { revision: run.revision + 1, fix_round: run.fix_round, input: prep.input, feedback };\n} else if (decision === 'goto') {\n  target = defOf(v.target_stage);\n  const bad = new Set(v.bad_items);\n  next = { revision: 0, fix_round: run.fix_round + 1, input: { from_stage: run.stage, items: v.accepted.items.filter((i) => bad.has(i.id)) }, feedback };\n} else if (decision === 'resume') {\n  target = current;\n  reason = 'Resumed after a stop';\n  next = { revision: 0, fix_round: run.fix_round, input: prep.input, feedback: parse(run.feedback, []) };\n}\n\nconst stopped = decision === 'stop';\nconst finished = !stopped && !target;\nlet summary = reason;\nif (finished) {\n  const extra = [];\n  if (openItems.length) extra.push('open bugs: ' + openItems.join(', '));\n  if (droppedItems.length) extra.push('dropped items: ' + droppedItems.map((x) => x.id).join(', '));\n  summary = 'All stages finished' + (extra.length ? ', ' + extra.join(', ') : '');\n}\n\nconst state = {\n  status: stopped ? 'stopped' : finished ? 'finished' : 'running',\n  stage: target ? target.stage : run.stage,\n  step: target ? run.step + 1 : run.step,\n  revision: target ? next.revision : run.revision,\n  fix_round: target ? next.fix_round : run.fix_round,\n  claimed_by: '', execution_id: '',\n  deadline_at: target ? deadlineFor(target, profile) : '',\n  reason: summary,\n  input: JSON.stringify(target ? next.input : prep.input),\n  feedback: JSON.stringify(target ? next.feedback : feedback),\n  open_items: JSON.stringify(openItems),\n  dropped_items: JSON.stringify(droppedItems),\n};\nconst context = accept && v.accepted ? { ...prep.context, [String(run.stage)]: v.accepted } : prep.context;\n\nreturn [{ json: {\n  launch: Boolean(target),\n  decision_row: {\n    run_id: run.run_id, project: run.project, sprint: run.sprint,\n    stage: run.stage, step: run.step, event: ev.event, decision,\n    next_stage: target ? target.stage : 0,\n    failed_rules: JSON.stringify(v.failed_rules), dropped: JSON.stringify(v.dropped),\n    reason: summary, config_version: String(config.version),\n  },\n  artifact_row: {\n    status: accept ? 'accepted' : decision === 'goto' ? 'returned' : 'rejected',\n    accepted: accept && v.accepted ? JSON.stringify(v.accepted) : '',\n    dropped: JSON.stringify(v.dropped),\n  },\n  run_row: state,\n  task: target ? buildTask({ ...run, ...state }, target, profile, next.input, context, next.feedback) : null,\n} }];"
+      },
+      "id": "cbd69c0b-0535-42ab-ac1d-361c52d95e83",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2520,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_decisions"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_id": "={{ $('Decide').first().json.decision_row.run_id }}",
+            "project": "={{ $('Decide').first().json.decision_row.project }}",
+            "sprint": "={{ $('Decide').first().json.decision_row.sprint }}",
+            "stage": "={{ $('Decide').first().json.decision_row.stage }}",
+            "step": "={{ $('Decide').first().json.decision_row.step }}",
+            "event": "={{ $('Decide').first().json.decision_row.event }}",
+            "decision": "={{ $('Decide').first().json.decision_row.decision }}",
+            "next_stage": "={{ $('Decide').first().json.decision_row.next_stage }}",
+            "failed_rules": "={{ $('Decide').first().json.decision_row.failed_rules }}",
+            "dropped": "={{ $('Decide').first().json.decision_row.dropped }}",
+            "reason": "={{ $('Decide').first().json.decision_row.reason }}",
+            "config_version": "={{ $('Decide').first().json.decision_row.config_version }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "project",
+              "displayName": "project",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sprint",
+              "displayName": "sprint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "stage",
+              "displayName": "stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "step",
+              "displayName": "step",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "next_stage",
+              "displayName": "next_stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "failed_rules",
+              "displayName": "failed_rules",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "dropped",
+              "displayName": "dropped",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "config_version",
+              "displayName": "config_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5a876533-cd53-462c-a5e1-f3ad5a39982a",
+      "name": "Save decision",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2740,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_artifacts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Prepare evaluation').first().json.artifact_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $('Decide').first().json.artifact_row.status }}",
+            "accepted": "={{ $('Decide').first().json.artifact_row.accepted }}",
+            "dropped": "={{ $('Decide').first().json.artifact_row.dropped }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "stage",
+              "displayName": "stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "step",
+              "displayName": "step",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "revision",
+              "displayName": "revision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sha256",
+              "displayName": "sha256",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "accepted",
+              "displayName": "accepted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "dropped",
+              "displayName": "dropped",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "28eb5ffb-cd06-4e52-a681-1841209d9d90",
+      "name": "Mark result",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2960,
+        180
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_runs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "run_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize event').first().json.run_id }}"
+            },
+            {
+              "keyName": "claimed_by",
+              "condition": "eq",
+              "keyValue": "={{ $('Normalize event').first().json.claim }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $('Decide').first().json.run_row.status }}",
+            "stage": "={{ $('Decide').first().json.run_row.stage }}",
+            "step": "={{ $('Decide').first().json.run_row.step }}",
+            "revision": "={{ $('Decide').first().json.run_row.revision }}",
+            "fix_round": "={{ $('Decide').first().json.run_row.fix_round }}",
+            "claimed_by": "={{ $('Decide').first().json.run_row.claimed_by }}",
+            "execution_id": "={{ $('Decide').first().json.run_row.execution_id }}",
+            "deadline_at": "={{ $('Decide').first().json.run_row.deadline_at }}",
+            "reason": "={{ $('Decide').first().json.run_row.reason }}",
+            "input": "={{ $('Decide').first().json.run_row.input }}",
+            "feedback": "={{ $('Decide').first().json.run_row.feedback }}",
+            "open_items": "={{ $('Decide').first().json.run_row.open_items }}",
+            "dropped_items": "={{ $('Decide').first().json.run_row.dropped_items }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "project",
+              "displayName": "project",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "sprint",
+              "displayName": "sprint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "scope",
+              "displayName": "scope",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "pipeline",
+              "displayName": "pipeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "stage",
+              "displayName": "stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "step",
+              "displayName": "step",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "revision",
+              "displayName": "revision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "fix_round",
+              "displayName": "fix_round",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "claimed_by",
+              "displayName": "claimed_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "deadline_at",
+              "displayName": "deadline_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "input",
+              "displayName": "input",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "feedback",
+              "displayName": "feedback",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "open_items",
+              "displayName": "open_items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "dropped_items",
+              "displayName": "dropped_items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "profile",
+              "displayName": "profile",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4c7cb57d-c867-455b-a1fb-7c550c553f44",
+      "name": "Save state",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3180,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fc1599fd-bfc6-40c5-a83c-582bae6fac40",
+              "leftValue": "={{ $('Decide').first().json.launch }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "eb1f0e7f-ad1a-4f4f-a024-8a44d3efb69b",
+      "name": "Next stage?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3420,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The stage receives only the task, without the orchestrator working data.\nreturn [{ json: $('Decide').first().json.task }];"
+      },
+      "id": "dd4ac71c-682a-4557-a5ae-8cbe62ac5d9d",
+      "name": "Stage task",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3640,
+        -50
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.workflow_id }}"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "a7306f35-5f55-4157-a1ef-cd9d5d589903",
+      "name": "Launch stage",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        3880,
+        -80
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {},
+      "id": "2c18cce7-e389-438a-a796-9d6316ea8575",
+      "name": "Stage launched",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        4120,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The stage did not start, for example because its workflow is not published.\nconst j = $input.first().json;\nconst event = $('Normalize event').first().json.event;\nconst task = event === 'start' ? $('Check profile').first().json.task : $('Decide').first().json.task;\nconst message = typeof j.error === 'string' ? j.error : (j.error && j.error.message) || 'unknown error';\nreturn [{ json: { run_id: task.run_id, step: task.step, reason: `Could not launch stage ${task.stage} (${task.stage_name}): ${message}` } }];"
+      },
+      "id": "099f2774-f60f-4043-aa39-d80ab5267095",
+      "name": "Launch failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_runs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "run_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.run_id }}"
+            },
+            {
+              "keyName": "step",
+              "condition": "eq",
+              "keyValue": "={{ $json.step }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "running"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "stopped",
+            "deadline_at": "",
+            "reason": "={{ $json.reason }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "project",
+              "displayName": "project",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "sprint",
+              "displayName": "sprint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "scope",
+              "displayName": "scope",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "pipeline",
+              "displayName": "pipeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "stage",
+              "displayName": "stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "step",
+              "displayName": "step",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "revision",
+              "displayName": "revision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "fix_round",
+              "displayName": "fix_round",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "claimed_by",
+              "displayName": "claimed_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "deadline_at",
+              "displayName": "deadline_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "input",
+              "displayName": "input",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "feedback",
+              "displayName": "feedback",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "open_items",
+              "displayName": "open_items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "dropped_items",
+              "displayName": "dropped_items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "profile",
+              "displayName": "profile",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d3b29c13-4554-4974-a3ef-fa8c8249ba2d",
+      "name": "Stop run",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4340,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_runs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "run_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.run_id }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "id": "558d1672-3c5d-4f26-a39c-6c53ba08c537",
+      "name": "Read final state",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4560,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// A short message about the end or stop of a run, ready to send.\nconst run = $input.first().json;\nconst label = run.status === 'finished' ? 'finished' : 'stopped';\nreturn [{ json: {\n  title: `Run ${run.run_id}: ${label}`,\n  text: [`Project: ${run.project}`, `Sprint: ${run.sprint || '-'}`, `Stage: ${run.stage}`, run.reason].join('\\n'),\n  run_id: run.run_id,\n  status: run.status,\n} }];"
+      },
+      "id": "2cb6f8a1-bd96-4e1d-a72a-317c6994c599",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4780,
+        200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "8c95ab18-f762-4569-a8c6-5b77c8e55f1a",
+      "name": "Connect notification here",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        5000,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Notification\nReplace this node with Telegram or e-mail. The ready text is in the `title` and `text` fields.",
+        "width": 260,
+        "height": 160,
+        "color": 6
+      },
+      "id": "dde9428d-403c-4fb9-aee2-548f2a3dbca0",
+      "name": "Note 5",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4940,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Start form": {
+      "main": [
+        [
+          {
+            "node": "Normalize event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event from another workflow": {
+      "main": [
+        [
+          {
+            "node": "Normalize event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize event": {
+      "main": [
+        [
+          {
+            "node": "Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration": {
+      "main": [
+        [
+          {
+            "node": "New run?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New run?": {
+      "main": [
+        [
+          {
+            "node": "Get project",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Claim run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get project": {
+      "main": [
+        [
+          {
+            "node": "Check profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check profile": {
+      "main": [
+        [
+          {
+            "node": "Save run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save run": {
+      "main": [
+        [
+          {
+            "node": "Profile valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Profile valid?": {
+      "main": [
+        [
+          {
+            "node": "Start task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read final state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim run": {
+      "main": [
+        [
+          {
+            "node": "Read claimed run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read claimed run": {
+      "main": [
+        [
+          {
+            "node": "Run claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run claimed?": {
+      "main": [
+        [
+          {
+            "node": "Get stage results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Duplicate or late, end",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get stage results": {
+      "main": [
+        [
+          {
+            "node": "Prepare evaluation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare evaluation": {
+      "main": [
+        [
+          {
+            "node": "Result to evaluate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result to evaluate?": {
+      "main": [
+        [
+          {
+            "node": "Compute checksum",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute checksum": {
+      "main": [
+        [
+          {
+            "node": "Rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rules": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Save decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save decision": {
+      "main": [
+        [
+          {
+            "node": "Mark result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark result": {
+      "main": [
+        [
+          {
+            "node": "Save state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save state": {
+      "main": [
+        [
+          {
+            "node": "Next stage?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next stage?": {
+      "main": [
+        [
+          {
+            "node": "Stage task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read final state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start task": {
+      "main": [
+        [
+          {
+            "node": "Launch stage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stage task": {
+      "main": [
+        [
+          {
+            "node": "Launch stage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Launch stage": {
+      "main": [
+        [
+          {
+            "node": "Stage launched",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Launch failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Launch failure": {
+      "main": [
+        [
+          {
+            "node": "Stop run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop run": {
+      "main": [
+        [
+          {
+            "node": "Read final state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read final state": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summary": {
+      "main": [
+        [
+          {
+            "node": "Connect notification here",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "active": false,
+  "tags": [],
+  "versionId": "ed6d438e-2253-4165-aede-9fd22417518c",
+  "meta": {}
+}

@@ -1,0 +1,299 @@
+{
+  "id": "qa04SubmitResult",
+  "name": "QA 04 Submit result",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Submit result\nThe last step of every stage. Saves the result with a checksum and only then notifies the orchestrator.\n\nInput: `run_id`, `stage`, `step`, `revision`, `payload: { meta, items }`",
+        "width": 560,
+        "height": 180,
+        "color": 7
+      },
+      "id": "27511717-33de-4fd1-adb0-aecdf9f77edd",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "9fb77c55-8f1b-41e9-afe4-f27cad4fe6c0",
+      "name": "Stage result",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Every stage submits its result through here: { run_id, stage, step, revision, payload: { meta, items } }.\nconst j = $input.first().json;\nif (!j.run_id || !(Number(j.step) > 0)) throw new Error('A stage result must have run_id and step');\nreturn [{ json: {\n  run_id: String(j.run_id),\n  stage: Number(j.stage) || 0,\n  step: Number(j.step),\n  revision: Number(j.revision) || 0,\n  payload_text: JSON.stringify(j.payload === undefined ? null : j.payload),\n} }];"
+      },
+      "id": "4b6e8f7f-a516-4905-a6f3-6a1e17b6e4e2",
+      "name": "Prepare record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hash",
+        "type": "SHA256",
+        "binaryData": false,
+        "value": "={{ $json.payload_text }}",
+        "dataPropertyName": "sha256",
+        "encoding": "hex"
+      },
+      "id": "44cbdaaa-4fa1-4504-a059-3da35fd9872f",
+      "name": "Compute checksum",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_artifacts"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_id": "={{ $json.run_id }}",
+            "stage": "={{ $json.stage }}",
+            "step": "={{ $json.step }}",
+            "revision": "={{ $json.revision }}",
+            "status": "new",
+            "sha256": "={{ $json.sha256 }}",
+            "payload": "={{ $json.payload_text }}",
+            "accepted": "",
+            "dropped": "[]"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "stage",
+              "displayName": "stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "step",
+              "displayName": "step",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "revision",
+              "displayName": "revision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sha256",
+              "displayName": "sha256",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "accepted",
+              "displayName": "accepted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "dropped",
+              "displayName": "dropped",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f2078f5b-88c0-4e18-a960-8f45199c6f79",
+      "name": "Save result",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const row = $input.first().json;\nreturn [{ json: { event: 'result', run_id: row.run_id, step: row.step, artifact_id: row.id } }];"
+      },
+      "id": "d248af3d-b05f-4456-a181-ba497dae9e11",
+      "name": "Result event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "qa01Orchestrator",
+          "cachedResultName": "QA 01 Orchestrator"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "b53b9e0b-a44f-442f-ac6b-e8d0610daf73",
+      "name": "Notify orchestrator",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Stage result": {
+      "main": [
+        [
+          {
+            "node": "Prepare record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare record": {
+      "main": [
+        [
+          {
+            "node": "Compute checksum",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute checksum": {
+      "main": [
+        [
+          {
+            "node": "Save result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save result": {
+      "main": [
+        [
+          {
+            "node": "Result event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result event": {
+      "main": [
+        [
+          {
+            "node": "Notify orchestrator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "active": false,
+  "tags": [],
+  "versionId": "06eec08c-d240-482a-a910-3acffadb0be9",
+  "meta": {}
+}

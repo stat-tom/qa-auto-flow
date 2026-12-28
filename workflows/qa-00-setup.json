@@ -1,0 +1,472 @@
+{
+  "id": "qa00Setup",
+  "name": "QA 00 Setup",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Run once\nCreates four data tables and two demo projects: `demo` and `demo-bad`. You can run it again: existing tables and their rows stay unchanged. Only the two demo projects are refreshed.",
+        "width": 620,
+        "height": 160,
+        "color": 7
+      },
+      "id": "46c38c56-ed96-44f3-abe9-6d31a5864738",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "4c1ecdcd-13ff-40e2-a10a-85e00b32425a",
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "qa_projects",
+        "columns": {
+          "column": [
+            {
+              "name": "project",
+              "type": "string"
+            },
+            {
+              "name": "active",
+              "type": "boolean"
+            },
+            {
+              "name": "profile",
+              "type": "string"
+            },
+            {
+              "name": "note",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "523d1868-7c88-4064-ac28-302ca536588c",
+      "name": "Create table qa_projects",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "qa_runs",
+        "columns": {
+          "column": [
+            {
+              "name": "run_id",
+              "type": "string"
+            },
+            {
+              "name": "project",
+              "type": "string"
+            },
+            {
+              "name": "sprint",
+              "type": "string"
+            },
+            {
+              "name": "scope",
+              "type": "string"
+            },
+            {
+              "name": "pipeline",
+              "type": "string"
+            },
+            {
+              "name": "status",
+              "type": "string"
+            },
+            {
+              "name": "stage",
+              "type": "number"
+            },
+            {
+              "name": "step",
+              "type": "number"
+            },
+            {
+              "name": "revision",
+              "type": "number"
+            },
+            {
+              "name": "fix_round",
+              "type": "number"
+            },
+            {
+              "name": "claimed_by",
+              "type": "string"
+            },
+            {
+              "name": "execution_id",
+              "type": "string"
+            },
+            {
+              "name": "deadline_at",
+              "type": "string"
+            },
+            {
+              "name": "reason",
+              "type": "string"
+            },
+            {
+              "name": "input",
+              "type": "string"
+            },
+            {
+              "name": "feedback",
+              "type": "string"
+            },
+            {
+              "name": "open_items",
+              "type": "string"
+            },
+            {
+              "name": "dropped_items",
+              "type": "string"
+            },
+            {
+              "name": "profile",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "c2bef076-1e60-4757-a4db-12e5d0441643",
+      "name": "Create table qa_runs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "qa_artifacts",
+        "columns": {
+          "column": [
+            {
+              "name": "run_id",
+              "type": "string"
+            },
+            {
+              "name": "stage",
+              "type": "number"
+            },
+            {
+              "name": "step",
+              "type": "number"
+            },
+            {
+              "name": "revision",
+              "type": "number"
+            },
+            {
+              "name": "status",
+              "type": "string"
+            },
+            {
+              "name": "sha256",
+              "type": "string"
+            },
+            {
+              "name": "payload",
+              "type": "string"
+            },
+            {
+              "name": "accepted",
+              "type": "string"
+            },
+            {
+              "name": "dropped",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "c077044c-77a8-435c-a7e0-aded56423fec",
+      "name": "Create table qa_artifacts",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "qa_decisions",
+        "columns": {
+          "column": [
+            {
+              "name": "run_id",
+              "type": "string"
+            },
+            {
+              "name": "project",
+              "type": "string"
+            },
+            {
+              "name": "sprint",
+              "type": "string"
+            },
+            {
+              "name": "stage",
+              "type": "number"
+            },
+            {
+              "name": "step",
+              "type": "number"
+            },
+            {
+              "name": "event",
+              "type": "string"
+            },
+            {
+              "name": "decision",
+              "type": "string"
+            },
+            {
+              "name": "next_stage",
+              "type": "number"
+            },
+            {
+              "name": "failed_rules",
+              "type": "string"
+            },
+            {
+              "name": "dropped",
+              "type": "string"
+            },
+            {
+              "name": "reason",
+              "type": "string"
+            },
+            {
+              "name": "config_version",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "8b4e2b25-8ac3-4a3b-a4e2-e5d82e8b9ac8",
+      "name": "Create table qa_decisions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Two demo projects. You add your own project later as a new row in the qa_projects table.\nconst profile = {\n  pipeline: 'demo',\n  environment: 'test',\n  repo: { sources: ['src/'] },\n  out_of_scope: ['admin panel'],\n  executors: { explore: 'agent-a', fix: 'agent-b', verify: 'agent-c' },\n  limits: { max_revisions: 3, max_fix_rounds: 3, max_new_bugs: 25, min_reproductions: 2, stage_timeout_min: 1 },\n  human_approval: [],\n};\nreturn [\n  { json: { project: 'demo', active: true, profile: JSON.stringify(profile, null, 2), note: 'Demo project for the self-test' } },\n  { json: { project: 'demo-bad', active: true, profile: JSON.stringify({ ...profile, environment: 'production' }, null, 2), note: 'Deliberately invalid profile: the orchestrator must reject it' } },\n];"
+      },
+      "id": "e5b99c76-a26a-46e7-ab3c-ad44e640b38f",
+      "name": "Demo projects",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_projects"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "project",
+              "condition": "eq",
+              "keyValue": "={{ $json.project }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "project": "={{ $json.project }}",
+            "active": "={{ $json.active }}",
+            "profile": "={{ $json.profile }}",
+            "note": "={{ $json.note }}"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "project",
+              "displayName": "project",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "active",
+              "displayName": "active",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "profile",
+              "displayName": "profile",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "note",
+              "displayName": "note",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "08f408de-3484-44a3-a9bd-acef1f264418",
+      "name": "Save projects",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Create table qa_projects",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create table qa_projects": {
+      "main": [
+        [
+          {
+            "node": "Create table qa_runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create table qa_runs": {
+      "main": [
+        [
+          {
+            "node": "Create table qa_artifacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create table qa_artifacts": {
+      "main": [
+        [
+          {
+            "node": "Create table qa_decisions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create table qa_decisions": {
+      "main": [
+        [
+          {
+            "node": "Demo projects",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demo projects": {
+      "main": [
+        [
+          {
+            "node": "Save projects",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "active": false,
+  "tags": [],
+  "versionId": "8ee5879e-0152-4b21-ae7f-3a3d601570c1",
+  "meta": {}
+}

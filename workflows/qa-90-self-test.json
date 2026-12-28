@@ -1,0 +1,332 @@
+{
+  "id": "qa90SelfTest",
+  "name": "QA 90 Self-test",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Self-test\nRuns 12 scenarios on the `demo` project, waits about 90 seconds and compares the decisions with the expected ones. You see the result in the last node: every row should say `OK`.",
+        "width": 560,
+        "height": 150,
+        "color": 7
+      },
+      "id": "515f7f3b-cdab-4f48-a58f-f2744ac61963",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "42947166-1bca-4ecb-af77-0173e780b9d6",
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// List of scenarios and the decisions we expect from the orchestrator.\nconst batch = 'selftest-' + new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');\nconst P = 'pass', D = 'drop_item', R = 'retry', G = 'goto', S = 'stop';\nconst list = [\n  ['ok', 'demo', 'finished', [P, P, P]],\n  ['drop', 'demo', 'finished', [D, P, P]],\n  ['revise', 'demo', 'finished', [R, P, P, P]],\n  ['revision_limit', 'demo', 'stopped', [R, R, R, S]],\n  ['go_back', 'demo', 'finished', [P, P, G, P, P]],\n  ['round_limit', 'demo', 'finished', [P, P, G, P, G, P, G, P, P]],\n  ['stop', 'demo', 'stopped', [P, S]],\n  ['silence', 'demo', 'stopped', [P, S]],\n  ['exception', 'demo', 'finished', [R, P, P, P]],\n  ['duplicate', 'demo', 'finished', [P, P, P]],\n  ['empty', 'demo', 'finished', [D, P]],\n  ['bad_profile', 'demo-bad', 'stopped', []],\n];\nreturn list.map(([scope, project, status, decisions]) => ({ json: {\n  event: 'start', project, sprint: batch, scope, run_id: `${batch}-${scope}`,\n  expected_status: status, expected_decisions: decisions.join(' > '),\n} }));"
+      },
+      "id": "06784a54-2947-4849-af4e-1a832854eab1",
+      "name": "Scenario list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "qa01Orchestrator",
+          "cachedResultName": "QA 01 Orchestrator"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c7bcb921-f6c2-44f1-abea-a6b4bfba0ca0",
+      "name": "Start runs",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 45,
+        "unit": "seconds"
+      },
+      "id": "9b21938b-a029-4248-ac78-246a2dd8fd82",
+      "name": "Wait 45 s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "webhookId": "2380e8c5-8b8c-42ad-acf6-dc1f0c74cb01",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 45,
+        "unit": "seconds"
+      },
+      "id": "7825fb12-7a60-4973-aa94-8a1c6758aa6a",
+      "name": "Wait another 45 s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "webhookId": "23d5246b-fec1-478a-a8de-5f832dce0ff9"
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "qa05Watchdog",
+          "cachedResultName": "QA 05 Watchdog"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "5d011a5d-8e55-4f6d-a9e5-1caa3be0858b",
+      "name": "Run watchdog",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 5,
+        "unit": "seconds"
+      },
+      "id": "6d3433b6-b52c-4fa3-ae5f-84ff927362e9",
+      "name": "Wait 5 s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        0
+      ],
+      "webhookId": "47b28dc8-e12c-406d-aabb-64a9012d0fb3",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_runs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sprint",
+              "condition": "eq",
+              "keyValue": "={{ $('Scenario list').first().json.sprint }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "e766d519-49bb-4868-a4d0-e250d1732844",
+      "name": "Get runs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_decisions"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sprint",
+              "condition": "eq",
+              "keyValue": "={{ $('Scenario list').first().json.sprint }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "d756a4fe-5ec4-474f-af37-1b49b682b4a3",
+      "name": "Get decisions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Compares the saved decisions with the expected ones.\nconst scenarios = $('Scenario list').all().map((i) => i.json);\nconst runs = $('Get runs').all().map((i) => i.json);\nconst decisions = $input.all().map((i) => i.json).filter((d) => d.run_id);\nconst rows = scenarios.map((s) => {\n  const run = runs.find((r) => r.run_id === s.run_id) || {};\n  const got = decisions.filter((d) => d.run_id === s.run_id).sort((a, b) => a.id - b.id).map((d) => d.decision).join(' > ');\n  const ok = run.status === s.expected_status && got === s.expected_decisions;\n  return {\n    result: ok ? 'OK' : 'FAIL', scenario: s.scope,\n    decisions: got || 'none', expected: s.expected_decisions || 'none',\n    status: run.status || 'no run', expected_status: s.expected_status,\n    reason: run.reason || '', run_id: s.run_id,\n  };\n});\nconst good = rows.filter((r) => r.result === 'OK').length;\nreturn [\n  { json: { result: good === rows.length ? 'OK' : 'FAIL', scenario: 'TOTAL', decisions: `${good} of ${rows.length} scenarios match` } },\n  ...rows.map((json) => ({ json })),\n];"
+      },
+      "id": "56747943-377c-4899-adcb-4b312f496204",
+      "name": "Compare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Scenario list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scenario list": {
+      "main": [
+        [
+          {
+            "node": "Start runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start runs": {
+      "main": [
+        [
+          {
+            "node": "Wait 45 s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 45 s": {
+      "main": [
+        [
+          {
+            "node": "Wait another 45 s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait another 45 s": {
+      "main": [
+        [
+          {
+            "node": "Run watchdog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run watchdog": {
+      "main": [
+        [
+          {
+            "node": "Wait 5 s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 5 s": {
+      "main": [
+        [
+          {
+            "node": "Get runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get runs": {
+      "main": [
+        [
+          {
+            "node": "Get decisions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get decisions": {
+      "main": [
+        [
+          {
+            "node": "Compare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "active": false,
+  "tags": [],
+  "versionId": "34039543-18af-4554-ab66-01dd47234c7b",
+  "meta": {}
+}

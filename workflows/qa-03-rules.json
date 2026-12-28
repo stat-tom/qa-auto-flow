@@ -1,0 +1,71 @@
+{
+  "id": "qa03Rules",
+  "name": "QA 03 Rules",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Rule engine\nPlain code, no language model: the same data always gives the same decision.\n\nPrecedence: `stop`, `goto`, `retry`, `drop_item`, `pass`. You add a new rule as a function in the `CHECKS` object.",
+        "width": 520,
+        "height": 180,
+        "color": 7
+      },
+      "id": "495d7f8d-6058-4a77-a6a8-2a65f261fc21",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "6a8657dd-80ad-499f-a1c6-d137c9edb267",
+      "name": "Called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const LIMITS = { max_revisions: 3, max_fix_rounds: 3, max_new_bugs: 25, min_reproductions: 2, stage_timeout_min: 60 };\nconst limitsOf = (profile) => ({ ...LIMITS, ...((profile && profile.limits) || {}) });\nconst parse = (text, fallback) => { try { const v = JSON.parse(text); return v === null ? fallback : v; } catch (e) { return fallback; } };\n// A stage performed by a human has no time limit, so the deadline is empty.\nconst deadlineFor = (stageDef, profile) => {\n  const who = stageDef.executor ? ((profile.executors || {})[stageDef.executor]) : '';\n  if (who === 'human') return '';\n  return new Date(Date.now() + limitsOf(profile).stage_timeout_min * 60000).toISOString();\n};\nconst buildTask = (run, stageDef, profile, input, context, feedback) => ({\n  workflow_id: stageDef.workflow_id,\n  run_id: run.run_id, project: run.project, sprint: run.sprint, scope: run.scope,\n  stage: run.stage, stage_name: stageDef.name, step: run.step,\n  revision: run.revision, fix_round: run.fix_round,\n  profile, input, context, feedback,\n});\nconst d = $input.first().json;\nconst profile = d.profile || {};\nconst limits = limitsOf(profile);\nconst payload = parse(d.payload_text, null);\nconst failed = [];\nconst fail = (rule, detail, bad) => failed.push({ id: rule.id, check: rule.check, on_fail: rule.on_fail, target_stage: rule.target_stage || 0, detail, bad_items: bad || [] });\n\nconst has = (v) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0);\nconst at = (obj, path) => String(path).split('.').reduce((o, k) => (o === undefined || o === null ? undefined : o[k]), obj);\nconst ids = (list) => list.map((i) => i && i.id);\n\n// Each function receives the list of items and returns null when the rule is satisfied,\n// or { detail, bad } with a description of the problem and the IDs of the items it concerns.\nconst CHECKS = {\n  has_fields: (items, p) => {\n    const missing = p.fields.filter((f) => !has(at(payload, f)));\n    return missing.length ? { detail: 'Missing fields: ' + missing.join(', ') } : null;\n  },\n  items_have_fields: (items, p) => {\n    const bad = items.filter((i) => p.fields.some((f) => !has(at(i, f))));\n    return bad.length ? { detail: `Items missing required fields (${p.fields.join(', ')}): ${ids(bad).join(', ')}`, bad: ids(bad) } : null;\n  },\n  unique_ids: (items) => {\n    const all = ids(items);\n    const dup = [...new Set(all.filter((id, n) => all.indexOf(id) !== n))];\n    return dup.length ? { detail: 'Duplicate IDs: ' + dup.join(', '), bad: dup } : null;\n  },\n  min_items: (items, p) => (items.length < p.min ? { detail: `Too few items: ${items.length}, required ${p.min}` } : null),\n  max_items_limit: (items, p) => (items.length > limits[p.limit] ? { detail: `Too many items: ${items.length}, limit ${p.limit} = ${limits[p.limit]}` } : null),\n  min_value_limit: (items, p) => {\n    const bad = items.filter((i) => !(Number(at(i, p.field)) >= limits[p.limit]));\n    return bad.length ? { detail: `Value of ${p.field} below ${limits[p.limit]}: ${ids(bad).join(', ')}`, bad: ids(bad) } : null;\n  },\n  in_scope: (items) => {\n    const out = (profile.out_of_scope || []).map((x) => String(x).toLowerCase());\n    const bad = items.filter((i) => out.includes(String(i.area || '').toLowerCase()));\n    return bad.length ? { detail: 'Outside the test scope: ' + ids(bad).join(', '), bad: ids(bad) } : null;\n  },\n  files_in_sources: (items) => {\n    const sources = (profile.repo && profile.repo.sources) || [];\n    const files = items.flatMap((i) => i.changed_files || []);\n    const out = files.filter((f) => String(f).split('/').includes('..') || !sources.some((s) => String(f).startsWith(s)));\n    return out.length ? { detail: 'Changes outside the allowed directories: ' + out.join(', ') } : null;\n  },\n  covers_input: (items) => {\n    const got = new Set(ids(items));\n    const missing = ids((d.input && d.input.items) || []).filter((id) => !got.has(id));\n    return missing.length ? { detail: 'No result for: ' + missing.join(', ') } : null;\n  },\n  every_item_has_evidence: (items) => {\n    const bad = items.filter((i) => !has(i.evidence));\n    return bad.length ? { detail: 'Missing evidence: ' + ids(bad).join(', '), bad: ids(bad) } : null;\n  },\n  known_results: (items) => {\n    const bad = items.filter((i) => !['passed', 'failed'].includes(i.result));\n    return bad.length ? { detail: 'Items not executed: ' + ids(bad).join(', '), bad: ids(bad) } : null;\n  },\n  no_denied_actions: () => {\n    const denied = at(payload, 'meta.denied_actions') || [];\n    return denied.length ? { detail: 'The executor had no permission for: ' + denied.join(', ') } : null;\n  },\n  build_matches: (items, p) => {\n    const other = (d.context || {})[String(p.stage)];\n    if (!other) return null; // there were no fixes in this run, so there is nothing to compare\n    const a = at(payload, 'meta.build'); const b = at(other, 'meta.build');\n    return has(a) && a === b ? null : { detail: `Verified build ${a || 'unknown'}, but the fix has ${b || 'unknown'}` };\n  },\n  executor_differs: (items, p) => {\n    const other = (d.context || {})[String(p.stage)];\n    if (!other) return null;\n    const a = at(payload, 'meta.executor'); const b = at(other, 'meta.executor');\n    return has(a) && a !== b ? null : { detail: `The fix was verified by its author or by an unknown executor: ${a || 'none'}` };\n  },\n  no_failed_items: (items) => {\n    const bad = items.filter((i) => i.result === 'failed');\n    return bad.length ? { detail: 'The bug still occurs: ' + ids(bad).join(', '), bad: ids(bad) } : null;\n  },\n};\n\nlet items = [];\nconst dropped = [];\nif (d.sha_now !== d.artifact_sha) {\n  fail({ id: 'S0-01', check: 'checksum', on_fail: 'stop' }, 'The result changed after it was saved, the checksum does not match');\n} else if (!payload || typeof payload !== 'object' || !Array.isArray(payload.items)) {\n  fail({ id: 'S0-02', check: 'payload_shape', on_fail: 'retry' }, 'The result must be a JSON object with an items list');\n} else if (payload.items.some((i) => !i || typeof i !== 'object' || !has(i.id))) {\n  fail({ id: 'S0-03', check: 'item_id', on_fail: 'retry' }, 'Every item must have an id field');\n} else {\n  items = payload.items;\n  const run = (rule) => {\n    const check = CHECKS[rule.check];\n    if (!check) { fail({ ...rule, on_fail: 'stop' }, `Unknown rule \"${rule.check}\" in the configuration`); return; }\n    const r = check(items, rule.params || {});\n    if (!r) return;\n    fail(rule, r.detail, r.bad);\n    if (rule.on_fail === 'drop_item') {\n      const bad = new Set(r.bad || []);\n      for (const i of items) if (bad.has(i.id)) dropped.push({ id: i.id, rule: rule.id, detail: r.detail });\n      items = items.filter((i) => !bad.has(i.id));\n    }\n  };\n  // First we drop individual items, then we evaluate what is left.\n  for (const rule of d.rules.filter((r) => r.on_fail === 'drop_item')) run(rule);\n  for (const rule of d.rules.filter((r) => r.on_fail !== 'drop_item')) run(rule);\n}\n\nconst ORDER = ['stop', 'goto', 'retry', 'drop_item'];\nconst decision = ORDER.find((o) => failed.some((f) => f.on_fail === o)) || 'pass';\nconst gotoRule = failed.find((f) => f.on_fail === 'goto');\n\nreturn [{ json: { verdict: {\n  decision,\n  failed_rules: failed,\n  dropped,\n  accepted: payload && typeof payload === 'object' ? { ...payload, items } : null,\n  target_stage: decision === 'goto' ? gotoRule.target_stage : 0,\n  bad_items: decision === 'goto' ? gotoRule.bad_items : [],\n  skip_to: ['pass', 'drop_item'].includes(decision) && items.length === 0 && d.if_empty_go_to ? d.if_empty_go_to : 0,\n} } }];"
+      },
+      "id": "d1d9c246-c3c1-4a63-aec4-e8abacb30084",
+      "name": "Check rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Check rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "active": false,
+  "tags": [],
+  "versionId": "54b8ef31-c797-4045-a677-7e19203a53c8",
+  "meta": {}
+}

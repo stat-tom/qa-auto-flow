@@ -1,0 +1,182 @@
+{
+  "id": "qa05Watchdog",
+  "name": "QA 05 Watchdog",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Watchdog\nEvery 5 minutes it looks for overdue runs. A stage without a result ends with the `stop` decision. You set the limit in the profile: `limits.stage_timeout_min`.",
+        "width": 520,
+        "height": 150,
+        "color": 7
+      },
+      "id": "d6f9a234-6813-44e2-ac36-862c82dbbb54",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "93bcd916-e96d-40c7-ad2d-6c34b162973a",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "2974661e-0082-403f-adc0-f97692ef25e3",
+      "name": "Called from self-test",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "qa_runs"
+        },
+        "matchType": "anyCondition",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "running"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "checking"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "a3cf8fb2-c821-4934-af7a-2b275415b4b0",
+      "name": "Get active runs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Keeps the runs whose deadline has passed. An empty deadline means a stage performed by a human.\nconst now = new Date().toISOString();\nreturn $input.all()\n  .map((i) => i.json)\n  .filter((r) => r.deadline_at && r.deadline_at < now)\n  .map((r) => ({ json: { event: r.status === 'running' ? 'timeout' : 'stuck', run_id: r.run_id, step: r.step } }));"
+      },
+      "id": "5738cfb8-684b-45d5-aca6-3c205149e9da",
+      "name": "Select overdue",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "qa01Orchestrator",
+          "cachedResultName": "QA 01 Orchestrator"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "9e878c90-3ad6-4c33-a2aa-fc99842cfdc5",
+      "name": "Notify orchestrator",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        680,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Get active runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Called from self-test": {
+      "main": [
+        [
+          {
+            "node": "Get active runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get active runs": {
+      "main": [
+        [
+          {
+            "node": "Select overdue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select overdue": {
+      "main": [
+        [
+          {
+            "node": "Notify orchestrator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "active": false,
+  "tags": [],
+  "versionId": "d4e19d92-d3b2-41b6-ac5f-9dba6a9a9104",
+  "meta": {}
+}
