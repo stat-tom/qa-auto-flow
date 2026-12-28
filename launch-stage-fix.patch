@@ -1,0 +1,23 @@
+diff --git a/workflows/qa-01-orchestrator.json b/workflows/qa-01-orchestrator.json
+index 1569412..f318d03 100644
+--- a/workflows/qa-01-orchestrator.json
++++ b/workflows/qa-01-orchestrator.json
+@@ -1593,7 +1593,7 @@
+           "mode": "id",
+           "value": "={{ $json.workflow_id }}"
+         },
+-        "mode": "once",
++        "mode": "each",
+         "options": {
+           "waitForSubWorkflow": false
+         }
+@@ -1606,7 +1606,8 @@
+         3880,
+         -80
+       ],
+-      "onError": "continueErrorOutput"
++      "onError": "continueErrorOutput",
++      "notes": "Keep Mode = \"Run once for each item\". In n8n 2.45 the combination \"Run once for all items\" + not waiting + error output starts the stage with an empty run, so no stage node runs and the watchdog stops the run after the timeout."
+     },
+     {
+       "parameters": {},
