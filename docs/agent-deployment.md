@@ -83,7 +83,7 @@ docker compose -f compose.yaml -f compose.agents.yaml up -d
 
 ## Antigravity
 
-n8n sends the task over SSH, runs the CLI without its interface and collects the result:
+n8n sends the task over SSH, runs the CLI without its interface and collects the result. The exploration stage, which is built, uses the small HTTP service in `runner/` instead of SSH, see [Setup](setup.md#test-testshop). The rest of this section is planned:
 
 ```bash
 agy -p "$(cat ../task.md)" \

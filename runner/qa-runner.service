@@ -1,0 +1,13 @@
+[Unit]
+Description=QA runner: starts Antigravity explorations for n8n
+After=network.target
+
+[Service]
+# Adjust the path to the repository and make sure node, npx and agy are reachable.
+ExecStart=/usr/bin/env node /path/to/qa-auto-flow/runner/server.mjs
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

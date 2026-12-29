@@ -1,6 +1,6 @@
 # Setup
 
-This page covers what you can run today: the orchestration core and three trial stages. The trial stages return prepared results. They do not use an AI model, Jira or a browser, so running them costs nothing.
+This page covers what you can run today: the orchestration core, three trial stages and the exploration stage. The trial stages return prepared results. They do not use an AI model, Jira or a browser, so running them costs nothing. [Exploration](#test-testshop) uses Antigravity and a browser.
 
 ## Requirements
 
@@ -29,13 +29,13 @@ The script does the following:
 1. Checks that the service is running and that n8n is version 2.45 or later (2.x or 3.x).
 2. Stops if the workflows are already there, so that it does not overwrite your changes.
 3. Imports the files with their original IDs.
-4. Publishes nine workflows in the order their dependencies require. **QA 00 Setup** and **QA 90 Self-test** stay unpublished, because you run them by hand.
+4. Publishes nine workflows in the order their dependencies require. **QA 00 Setup** and **QA 90 Self-test** stay unpublished, because you run them by hand. **QA 14 Explore** stays unpublished until you [set up its service](#test-testshop).
 5. Checks that all nine are published.
 6. Restarts n8n. This interrupts any other workflow that is running at that moment.
 
 | Option | Effect |
 |---|---|
-| `--overwrite` | Imports again and **replaces your edits**, including the stage configuration |
+| `--overwrite` | Imports again and **replaces your edits**, including the stage configuration, selected credentials and form authentication |
 | `SKIP_VERSION_CHECK=1` (environment variable) | Skips the version check |
 
 ## Run the self-test
@@ -56,6 +56,75 @@ Open **QA 90 Self-test** and run it. It starts 12 scenarios on the demo projects
 | `duplicate` | The same result arrives twice | pass, pass, pass |
 | `empty` | Nothing is left after items are dropped | drop_item, pass (stage 2 is skipped) |
 | `bad_profile` | The profile points at production | The run does not start |
+
+## Test TestShop
+
+The exploration stage (**QA 14 Explore**) tests the application of a project profile:
+
+1. **Antigravity** checks every requirement in a real browser, then explores the same areas for other defects.
+2. **Playwright** replays the steps of each finding twice in a new browser, without a model. A finding that is not reproduced both times is dropped.
+
+Antigravity runs on the host, so n8n reaches it through a small service in `runner/`. The service accepts one request: run an exploration for a profile. Antigravity gets a browser and nothing else. It cannot run commands, and the run starts in an empty directory, so it tests the application from the outside.
+
+TestShop has planted bugs. Adding `?fixed` to its address turns them off.
+
+1. Add these two services to your `compose.yaml`. `--isolated` keeps browser sessions apart.
+
+   ```yaml
+   services:
+     playwright-mcp:
+       image: mcr.microsoft.com/playwright/mcp
+       init: true
+       shm_size: 2gb
+       command: [--headless, --browser, chromium, --no-sandbox, --port, "8931", --host, 0.0.0.0, --allowed-hosts, "playwright-mcp:8931", --isolated]
+     testshop:
+       image: nginx:alpine
+       volumes: ["/path/to/qa-auto-flow/TestShop_buggy:/usr/share/nginx/html:ro"]
+       ports: ["127.0.0.1:8080:80"]
+   ```
+
+   Then run `docker compose up -d playwright-mcp testshop`. TestShop is at `http://localhost:8080` for you and Antigravity, and at `http://testshop/` for the retest.
+2. Install the [Antigravity CLI](https://antigravity.google/docs/cli-overview) on the host and sign in with `agy login`.
+3. Find the gateway and subnet of the n8n network:
+
+   ```bash
+   docker network inspect n8n_default --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}'
+   ```
+
+   The service listens on `172.19.0.1:8765`. If your gateway differs, set `QA_RUNNER_HOST` in the unit file and change the URL in the node **Explore with Antigravity**.
+4. Copy `runner/qa-runner.service` to `~/.config/systemd/user/`, correct the paths in it, and start it:
+
+   ```bash
+   systemctl --user daemon-reload
+   systemctl --user enable --now qa-runner
+   ```
+
+5. If a firewall blocks containers, allow the n8n subnet, for example with UFW:
+
+   ```bash
+   sudo ufw allow from 172.19.0.0/16 to 172.19.0.1 port 8765 proto tcp
+   ```
+
+6. Give n8n the token of the service. The command writes a credential file, which you import and then delete:
+
+   ```bash
+   node runner/server.mjs --credential /tmp/qa-runner-credential.json
+   docker compose cp /tmp/qa-runner-credential.json n8n:/tmp/
+   docker compose exec -u root n8n chown node /tmp/qa-runner-credential.json
+   docker compose exec n8n n8n import:credentials --input=/tmp/qa-runner-credential.json
+   docker compose exec -u root n8n rm /tmp/qa-runner-credential.json
+   rm /tmp/qa-runner-credential.json
+   ```
+
+7. Publish **QA 14 Explore**. The install script does not publish it.
+8. Add a row to `qa_projects`: `project` = `testshop`, `active` = `true`, `profile` = the content of [`projects/testshop.json`](../projects/testshop.json).
+9. Start a run for the project `testshop`. The findings are in the `accepted` column of `qa_artifacts`.
+
+The profile currently covers login only. `target.host_url` is the address Antigravity uses, `target.base_url` the one the retest uses.
+
+One exploration of the login area takes about 10 minutes and used about half of the weekly Antigravity limit of a personal account. Check `agy usage` before you start. To try another model, set `agy_model` in the profile to a name from `agy models`.
+
+To try an exploration without n8n: `node runner/explore.mjs projects/testshop.json`.
 
 ## Start a run
 

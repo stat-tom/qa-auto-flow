@@ -64,11 +64,11 @@ flowchart LR
 | 1. Requirements analysis | Analyst, no tools | Downloads the specification and code, records the commit SHA | Feature list by specification section, test plan with measurable exit criteria |
 | 2. Test case design | Designer, two passes: scenarios, then full cases | Checks that each requirement has a positive, a negative and a boundary scenario, or a reason why not | Scenarios and full test cases |
 | 3. Test cases in Jira | None | Creates issues in batches, adds them to the sprint, compares them with stage 2 | Created keys and differences |
-| 4. Exploration | Explorer with a browser, one run per area | Repeats the steps of each finding in two clean sessions | Findings with steps, a screenshot and a reproduction count |
+| 4. Exploration | Antigravity with a browser | Playwright replays the steps of each finding in two clean sessions | Findings with replayable steps, a proof and a reproduction count |
 | 5. Bug reports and links | Reporter with read-only Jira access | Checks that each quoted line of code exists, looks for duplicates | Bug drafts linked to test cases |
 | 6. Fixes and pull request | The `fix` executor from the profile | Waits for the pull request, moves bugs to in progress | Pull request link, commit SHA, working build |
 | 7. Verification plan | Planner with read-only Jira access and the diff | Groups bugs fixed in the same function | Three-step procedure per bug, regression list with reasons |
-| 8. Retest and execution | The `verify` executor from the profile | Builds the queue, records the build, browser and operating system | Result and evidence for every item |
+| 8. Retest and execution | The `verify` executor from the profile | Playwright replays the steps of each bug, records the build, browser and operating system | Result and evidence for every item |
 | 9. Report | Reporter, writes only the description and risks | Calculates metrics from Jira, evaluates exit criteria | Markdown report with a Go/No-Go recommendation |
 
 Stage 8 also runs every test case that has no result yet. The original process moves from writing test cases straight to exploration, so some prepared cases could be left without a run.
@@ -115,7 +115,7 @@ The final profile extends the [current one](orchestrator.md#project-profile) wit
   },
   "out_of_scope": ["payments"],
   "exit_criteria": { "high_executed_pct": 100, "open_p1_max": 0, "open_p2_max": 2 },
-  "executors": { "explore": "n8n", "fix": "copilot", "verify": "antigravity" },
+  "executors": { "explore": "antigravity", "fix": "copilot", "verify": "playwright" },
   "human_approval": [],
   "limits": { "max_revisions": 3, "max_fix_rounds": 3, "max_new_bugs": 25, "min_reproductions": 2, "stage_timeout_min": 60 }
 }
@@ -125,7 +125,7 @@ The final profile extends the [current one](orchestrator.md#project-profile) wit
 
 ## Verifying fixes
 
-Antigravity checks a fix twice: it reads the code change, and it tests the running application in a browser. Only the orchestrator closes a bug, after both checks succeed and evidence is attached.
+A fix is checked twice: Antigravity reads the code change, and Playwright replays the steps of the bug on the running application. Only the orchestrator closes a bug, after both checks succeed and evidence is attached.
 
 ```mermaid
 flowchart LR
@@ -139,7 +139,7 @@ flowchart LR
 ```
 
 - **Code check.** Compares the diff with the bug report and the specification. The verdict says whether the change removes the cause, is partial, or does not concern the bug. It also lists other places that use the same code.
-- **Retest.** Follows the procedures from stage 7 on a build made from the same commit and saves screenshots.
+- **Retest.** Playwright replays the recorded steps, without a model, on a build made from the same commit. The bug is fixed when its proof no longer holds.
 
 A result does not count as passed when the agent was refused a tool, when evidence is missing, or when the build differs from the commit in the pull request.
 

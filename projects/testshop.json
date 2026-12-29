@@ -1,0 +1,25 @@
+{
+  "pipeline": "explore",
+  "environment": "test",
+  "target": { "type": "web", "base_url": "http://testshop/", "host_url": "http://localhost:8080/" },
+  "areas": [
+    {
+      "code": "LOG",
+      "name": "Login",
+      "requirements": [
+        { "id": "LOG-1", "text": "Only a registered user with the correct password can sign in. The login page lists the test accounts and their password." },
+        { "id": "LOG-2", "text": "Signing in with an empty username shows \"Username is required\". With a username but an empty password it shows \"Password is required\"." },
+        { "id": "LOG-3", "text": "A wrong username or a wrong password shows \"Username and password do not match any user in this service\"." },
+        { "id": "LOG-4", "text": "The account locked_user is blocked. Signing in with it shows \"Sorry, this user has been locked out.\"" },
+        { "id": "LOG-5", "text": "The typed password is masked." },
+        { "id": "LOG-6", "text": "The products, cart and checkout pages are available only to a signed-in user. A visitor who opens their address directly, or returns to them after logging out, gets the login page." },
+        { "id": "LOG-7", "text": "The login page shows no navigation menu and no cart." },
+        { "id": "LOG-8", "text": "The browser tab title is \"TestShop - Online Store\"." }
+      ]
+    }
+  ],
+  "out_of_scope": [],
+  "executors": { "explore": "antigravity" },
+  "limits": { "max_revisions": 1, "max_new_bugs": 25, "min_reproductions": 2, "stage_timeout_min": 35 },
+  "human_approval": []
+}

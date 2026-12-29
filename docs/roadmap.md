@@ -14,7 +14,7 @@ The reference application is BookNow from [agentic-manual-testing-roadmap](https
 | 4. Exploration, complete | The remaining areas | Finds all 7 Critical and High bugs, and at least 12 of 14 overall |
 | 5. Stages 1–3 | Requirements, test design, Jira writer | The rules reject a deliberately broken set: no negative scenarios, a repeated ID, a quote that is not in the specification |
 | 6. Stages 5 and 7 | Bug reports, verification plan | Every code quote passes validation. The planner groups bugs fixed in one function |
-| 7. Stages 6 and 8 | Fixes by Copilot, verification by Antigravity | For a pull request that fixes 13 of 14 bugs, the run goes back to stage 6 with the remaining one. Without browser permission, nothing is marked as passed |
+| 7. Stages 6 and 8 | Fixes by Copilot, retest by Playwright, code check by Antigravity | For a pull request that fixes 13 of 14 bugs, the run goes back to stage 6 with the remaining one. Without browser permission, nothing is marked as passed |
 | 8. Stage 9 | Report | On Sprint 1 data: 52 cases, 43 completed, 14 bugs, a No-Go recommendation |
 | 9. Full automation | Stages 1–9 on the buggy build | Three runs in a row end with a report, without a person, and meet the thresholds from steps 4 and 7 |
 | 10. Second project | A new profile for another application | Stages 1–5 and 9 work with no change in any workflow |
@@ -41,7 +41,7 @@ Until step 9 is done, write to a separate test project in Jira. The thresholds i
 
 | Decision | Proposal | Consequence |
 |---|---|---|
-| Who makes the fixes | Copilot, verified by Antigravity | Needs a paid Copilot plan and a GitHub user token. With manual fixes, the run waits for the pull request |
+| Who makes the fixes | Copilot, retested by Playwright, code checked by Antigravity | Needs a paid Copilot plan and a GitHub user token. With manual fixes, the run waits for the pull request |
 | How Antigravity signs in | Gemini API key | Works without a person. A Google account needs an earlier sign-in on that machine |
 | Rule thresholds | 2 reproductions, 25 new bugs, 3 retries, 3 fix rounds | Stricter thresholds mean fewer mistakes but more stopped runs |
 | Notification channel | Telegram or e-mail | Decides which credential is needed |

@@ -14,6 +14,7 @@ This page describes the part that is already built. For the planned stages, see 
 | QA 05 Watchdog | `qa05Watchdog` | Every 5 minutes, looks for runs past their deadline |
 | QA 06 Errors | `qa06Errors` | Error workflow for stages. Turns a crash into an event |
 | QA 11, 12, 13 Trial | `qa11TrialFindings`, `qa12TrialFixes`, `qa13TrialRetest` | Trial stages: findings, fixes, retest |
+| QA 14 Explore | `qa14Explore` | Exploration stage: Antigravity tests, Playwright replays each finding. Needs the runner service, see [Setup](setup.md#test-testshop) |
 | QA 90 Self-test | `qa90SelfTest` | Self-test. Run by hand |
 
 ## What happens when a stage finishes
@@ -156,6 +157,7 @@ Rules with `drop_item` run first. The remaining rules then judge only the items 
 | `build_matches` | `stage` | `meta.build` differs from the build of the given stage |
 | `executor_differs` | `stage` | `meta.executor` is missing or the same as in the given stage |
 | `no_failed_items` | | An item has the result `failed` |
+| `requirements_checked` | | A requirement in `areas[].requirements` has no `passed` or `failed` entry in `meta.checked`, or a failed one has no item naming it in `spec_ref` or `also_violates` |
 
 Some rules are built in and always apply:
 

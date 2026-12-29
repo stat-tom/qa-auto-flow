@@ -1,0 +1,82 @@
+{
+  "type": "object",
+  "properties": {
+    "checked": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "cases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": { "type": "string" },
+                "expected": { "type": "string" },
+                "observed": { "type": "string" },
+                "matches": { "type": "boolean" }
+              },
+              "required": ["action", "expected", "observed", "matches"]
+            }
+          }
+        },
+        "required": ["id", "cases"]
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "area": { "type": "string" },
+          "spec_ref": { "type": "string" },
+          "also_violates": { "type": "array", "items": { "type": "string" } },
+          "expected": { "type": "string" },
+          "actual": { "type": "string" },
+          "evidence": { "type": "string" },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": { "type": "string", "enum": ["goto", "fill", "click", "press"] },
+                "path": { "type": "string" },
+                "target": { "$ref": "#/$defs/target" },
+                "value": { "type": "string" }
+              },
+              "required": ["action"]
+            }
+          },
+          "proof": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["url_contains", "url_not_contains", "title_equals", "title_not_equals", "visible", "not_visible", "attribute_equals"]
+              },
+              "target": { "$ref": "#/$defs/target" },
+              "attribute": { "type": "string" },
+              "value": { "type": "string" }
+            },
+            "required": ["type"]
+          }
+        },
+        "required": ["title", "area", "spec_ref", "expected", "actual", "evidence", "steps", "proof"]
+      }
+    }
+  },
+  "required": ["checked", "findings"],
+  "$defs": {
+    "target": {
+      "type": "object",
+      "properties": {
+        "by": { "type": "string", "enum": ["role", "placeholder", "label", "text", "css"] },
+        "value": { "type": "string" },
+        "name": { "type": "string" }
+      },
+      "required": ["by", "value"]
+    }
+  }
+}
