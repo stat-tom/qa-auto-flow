@@ -4,7 +4,7 @@ This page covers what you can run today: the orchestration core and three trial 
 
 ## Requirements
 
-- n8n 3.x running in Docker Compose. The files were written against the n8n 3.8.0 source code.
+- n8n 2.45 or later (2.x or 3.x) running in Docker Compose. The files were written against the n8n 3.8.0 source code.
 - A terminal on the machine that runs n8n.
 
 ## Install
@@ -26,7 +26,7 @@ This page covers what you can run today: the orchestration core and three trial 
 
 The script does the following:
 
-1. Checks that the service is running and that n8n is version 3.x.
+1. Checks that the service is running and that n8n is version 2.45 or later (2.x or 3.x).
 2. Stops if the workflows are already there, so that it does not overwrite your changes.
 3. Imports the files with their original IDs.
 4. Publishes nine workflows in the order their dependencies require. **QA 00 Setup** and **QA 90 Self-test** stay unpublished, because you run them by hand.

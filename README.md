@@ -46,7 +46,7 @@ Every decision is stored with the rule that caused it, so you can see later why 
 
 ## Quick start
 
-You need n8n 3.x running in Docker Compose.
+You need n8n 2.45 or later (2.x or 3.x) running in Docker Compose.
 
 ```bash
 ./install.sh ~/docker/n8n

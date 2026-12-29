@@ -20,8 +20,8 @@ in_n8n() { docker compose exec -T "$SERVICE" "$@"; }
 VERSION="$(in_n8n n8n --version | tail -n 1 | tr -d '\r')"
 echo "n8n version: $VERSION"
 case "$VERSION" in
-  3.*) ;;
-  *) [ "${SKIP_VERSION_CHECK:-0}" = 1 ] || die "the files are prepared for n8n 3.x. Update n8n, or run with SKIP_VERSION_CHECK=1 at your own risk." ;;
+  2.4[5-9].*|2.[5-9][0-9].*|2.[1-9][0-9][0-9].*|3.*) ;;
+  *) [ "${SKIP_VERSION_CHECK:-0}" = 1 ] || die "the files need n8n 2.45 or later (2.x or 3.x). Update n8n, or run with SKIP_VERSION_CHECK=1 at your own risk." ;;
 esac
 
 EXISTING="$(in_n8n n8n list:workflow --onlyId)"
