@@ -13,9 +13,22 @@ This page describes the part that is already built. For the planned stages, see 
 | QA 04 Submit result | `qa04SubmitResult` | Stores a stage result with its checksum, then notifies the orchestrator |
 | QA 05 Watchdog | `qa05Watchdog` | Every 5 minutes, looks for runs past their deadline |
 | QA 06 Errors | `qa06Errors` | Error workflow for stages. Turns a crash into an event |
-| QA 11, 12, 13 Trial | `qa11TrialFindings`, `qa12TrialFixes`, `qa13TrialRetest` | Trial stages: findings, fixes, retest |
-| QA 14 Explore | `qa14Explore` | Exploration stage: Antigravity tests, Playwright replays each finding. Needs the runner service, see [Setup](setup.md#test-testshop) |
-| QA 90 Self-test | `qa90SelfTest` | Self-test. Run by hand |
+| QA 07 Status | `qa07Status` | Writes the [status file](#status-file). Called by the orchestrator |
+| QA 11 Explore | `qa11Explore` | Exploration stage: Antigravity tests the application. Needs the runner service, see [Setup](setup.md#test-testshop) |
+| QA 13 Retest | `qa13Retest` | Retest stage: Playwright replays each finding `min_reproductions` times, without a model |
+| QA 90 Self-test | `qa90SelfTest` | Self-test, run by hand. Also stands in for the stages of the `demo` pipeline, so it stays published |
+
+## Status file
+
+After it launches a stage, and when a run finishes or stops, the orchestrator calls **QA 07 Status**. It rebuilds `status/STATUS.md` from the data tables:
+
+- the latest run and its status,
+- every stage of its pipeline with its status, for example in progress, done or stopped,
+- each decision with its reason,
+- the findings of the last accepted result,
+- earlier runs of the same project.
+
+The file shows one project, the one with the latest activity, so it starts over when you test another one. Self-test runs are left out. Progress inside a stage is not shown. A failure to write the file does not affect the run.
 
 ## What happens when a stage finishes
 
@@ -42,7 +55,7 @@ Launches do not wait for the stage to finish, so no execution hangs while an age
 
 | Event | Sent by | Effect |
 |---|---|---|
-| `start` | Form or another workflow | Checks the profile, creates the run, launches stage 1 |
+| `start` | Form or another workflow | Checks the profile, creates the run, launches the first stage |
 | `result` | QA 04 | Checks the result and decides |
 | `error` | QA 06 | Counts as a `retry` |
 | `timeout` | QA 05 | `stop`: the stage missed its deadline |
@@ -128,7 +141,16 @@ The profile is a JSON document in the `profile` column of `qa_projects`. The orc
 | `limits` | See above. Values must be non-negative numbers |
 | `human_approval` | Reserved. It must be empty for now, otherwise the profile is rejected |
 
-The full design adds more fields, such as the issue tracker, test areas and exit criteria. See [Architecture](architecture.md#project-profile).
+The `explore` pipeline also reads these fields, see [`projects/testshop.json`](../projects/testshop.json):
+
+| Field | Use |
+|---|---|
+| `target.base_url` | Address of the application for the retest, as seen from the browser container |
+| `target.host_url` | Address for Antigravity, as seen from the host. Without it, `base_url` is used |
+| `areas` | List of areas, each with a `name` and `requirements` (`id`, `text`). Every requirement needs a verdict |
+| `agy_model` | Optional. A model name from `agy models` |
+
+The full design adds more fields, such as the issue tracker and exit criteria. See [Architecture](architecture.md#project-profile).
 
 ## Rules
 

@@ -50,7 +50,7 @@ The planned shared workflows are:
 
 ## Stages
 
-All nine stages are planned. The trial stages in this repository only imitate findings, fixes and retest.
+All nine stages are planned. Only first versions of stage 4 and of the replay in stage 8 exist. The self-test imitates findings, fixes and retest with prepared results.
 
 ```mermaid
 flowchart LR
@@ -72,6 +72,8 @@ flowchart LR
 | 9. Report | Reporter, writes only the description and risks | Calculates metrics from Jira, evaluates exit criteria | Markdown report with a Go/No-Go recommendation |
 
 Stage 8 also runs every test case that has no result yet. The original process moves from writing test cases straight to exploration, so some prepared cases could be left without a run.
+
+In the built version, the replay that stage 4 needs is a workflow of its own, **QA 13 Retest**, listed as stage 8 in the `explore` pipeline. It confirms new findings and takes no screenshots. Verifying fixes with it is planned.
 
 ## Rules between stages
 

@@ -7,7 +7,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OVERWRITE=0; ARGS=()
 for a in "$@"; do if [ "$a" = "--overwrite" ]; then OVERWRITE=1; else ARGS+=("$a"); fi; done
 COMPOSE_DIR="${ARGS[0]:-}"; SERVICE="${ARGS[1]:-n8n}"
-PUBLISH_ORDER=(qa02Config qa03Rules qa01Orchestrator qa04SubmitResult qa06Errors qa11TrialFindings qa12TrialFixes qa13TrialRetest qa05Watchdog)
+PUBLISH_ORDER=(qa02Config qa03Rules qa07Status qa01Orchestrator qa04SubmitResult qa06Errors qa13Retest qa05Watchdog qa90SelfTest)
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 [ -n "$COMPOSE_DIR" ] || die "pass the directory that contains compose.yaml, for example ./install.sh ~/docker/n8n"
@@ -49,4 +49,4 @@ echo "Restarting n8n..."
 docker compose restart "$SERVICE"
 echo
 echo "Done. Open n8n and run by hand: first QA 00 Setup, then QA 90 Self-test."
-echo "QA 14 Explore is not published: it needs the Antigravity runner service first, see docs/setup.md."
+echo "QA 11 Explore is not published: it needs the Antigravity runner service first, see docs/setup.md."

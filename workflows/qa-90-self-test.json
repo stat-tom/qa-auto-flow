@@ -4,9 +4,9 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Self-test\nRuns 12 scenarios on the `demo` project, waits about 90 seconds and compares the decisions with the expected ones. You see the result in the last node: every row should say `OK`.",
+        "content": "## Self-test\nRuns 12 scenarios on the `demo` project, waits about 90 seconds and compares the decisions with the expected ones. You see the result in the last node: every row should say `OK`.\n\nThe lower branch stands in for the stages of the `demo` pipeline. The orchestrator calls it, so this workflow has to be published.",
         "width": 560,
-        "height": 150,
+        "height": 190,
         "color": 7
       },
       "id": "515f7f3b-cdab-4f48-a58f-f2744ac61963",
@@ -15,8 +15,71 @@
       "typeVersion": 1,
       "position": [
         -40,
-        -220
+        -260
       ]
+    },
+    {
+      "parameters": { "inputSource": "passthrough" },
+      "id": "b7d2a4c1-3e58-4a0f-8c21-000000000001",
+      "name": "Task from orchestrator",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": { "__rl": true, "mode": "name", "value": "qa_runs" },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            { "keyName": "run_id", "condition": "eq", "keyValue": "={{ $json.run_id }}" },
+            { "keyName": "step", "condition": "eq", "keyValue": "={{ $json.step }}" },
+            { "keyName": "status", "condition": "eq", "keyValue": "running" }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": { "execution_id": "={{ String($execution.id) }}" },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "execution_id", "displayName": "execution_id", "required": false, "defaultMatch": false, "display": true, "type": "string", "readOnly": false, "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "b7d2a4c1-3e58-4a0f-8c21-000000000002",
+      "name": "Report start",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Stands in for the three stages of the demo pipeline: it returns prepared results, without AI or a browser.\n// The scope of the run names the scenario. An empty scope means that everything succeeds.\nconst task = $('Task from orchestrator').first().json;\nconst scenario = task.scope || 'ok';\nconst result = (meta, items) => ({ json: {\n  run_id: task.run_id, stage: task.stage, step: task.step, revision: task.revision,\n  payload: { meta: { ...meta, denied_actions: [] }, items },\n} });\n\nconst findings = () => {\n  if (scenario === 'exception' && task.revision === 0) throw new Error('Trial stage failure');\n  const item = (id, title, count, evidence) => ({\n    id, title, area: 'demo', spec_ref: 'REQ-' + id.slice(2), reproduced_count: count, evidence,\n  });\n  let items = [\n    item('F-01', 'Save button does not respond', 2, 'f-01.png'),\n    item('F-02', 'Wrong total in the summary', 3, 'f-02.png'),\n    item('F-03', 'Typo in the header', 2, 'f-03.png'),\n  ];\n  if (scenario === 'drop') items[2].reproduced_count = 1;\n  if (scenario === 'empty') items = items.map((i) => ({ ...i, reproduced_count: 1 }));\n  if (scenario === 'revise' && !task.feedback.length) items[0].evidence = '';\n  if (scenario === 'revision_limit') items[0].evidence = '';\n  const out = result({ executor: 'exploring-agent' }, items);\n  // The same result submitted twice: the next stage must still start only once.\n  return scenario === 'duplicate' ? [out, { json: { ...out.json } }] : [out];\n};\n\nconst fixes = () => {\n  if (scenario === 'silence') return []; // the stage stays silent, the watchdog has to stop the run\n  const items = task.input.items.map((i) => ({\n    id: i.id,\n    summary: 'Fix for ' + i.id,\n    changed_files: [scenario === 'stop' ? 'infra/server.conf' : `src/${i.id.toLowerCase()}.js`],\n  }));\n  return [result({ executor: 'fixing-agent', build: `build-${task.fix_round + 1}` }, items)];\n};\n\nconst retest = () => {\n  const fixed = task.context['2'];\n  const stillBroken = (id) => id === 'F-02' && (scenario === 'round_limit' || (scenario === 'go_back' && task.fix_round === 0));\n  const items = task.input.items.map((i) => ({\n    id: i.id,\n    result: stillBroken(i.id) ? 'failed' : 'passed',\n    evidence: `retest-${i.id.toLowerCase()}-round-${task.fix_round + 1}.png`,\n  }));\n  return [result({ executor: 'verifying-agent', build: fixed ? fixed.meta.build : 'no-fixes' }, items)];\n};\n\nconst stage = { 1: findings, 2: fixes, 3: retest }[task.stage];\nif (!stage) throw new Error('No trial stage ' + task.stage);\nreturn stage();"
+      },
+      "id": "b7d2a4c1-3e58-4a0f-8c21-000000000003",
+      "name": "Trial stages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": { "__rl": true, "mode": "list", "value": "qa04SubmitResult", "cachedResultName": "QA 04 Submit result" },
+        "mode": "each",
+        "options": { "waitForSubWorkflow": true }
+      },
+      "id": "b7d2a4c1-3e58-4a0f-8c21-000000000004",
+      "name": "Submit result",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [660, 300]
     },
     {
       "parameters": {},
@@ -220,6 +283,9 @@
     }
   ],
   "connections": {
+    "Task from orchestrator": { "main": [[{ "node": "Report start", "type": "main", "index": 0 }]] },
+    "Report start": { "main": [[{ "node": "Trial stages", "type": "main", "index": 0 }]] },
+    "Trial stages": { "main": [[{ "node": "Submit result", "type": "main", "index": 0 }]] },
     "Run manually": {
       "main": [
         [
@@ -322,7 +388,8 @@
   },
   "settings": {
     "executionOrder": "v1",
-    "callerPolicy": "workflowsFromSameOwner"
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "qa06Errors"
   },
   "pinData": {},
   "active": false,

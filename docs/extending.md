@@ -6,7 +6,7 @@ Publish every workflow you change. Runs started from the form use the published 
 
 1. Open the `qa_projects` table in n8n and add a row.
 2. Set `project` to a name of your choice and `active` to `true`.
-3. Put the profile in `profile`. Start from the [example](orchestrator.md#project-profile).
+3. Put the profile in `profile`. Start from the [example](orchestrator.md#project-profile). To have Antigravity test a web application, start from [`projects/testshop.json`](../projects/testshop.json) instead.
 4. Start a run from the form with that project name.
 
 No workflow has to change. If a new project seems to need a change in a workflow, the missing value belongs in the profile.
@@ -22,7 +22,7 @@ pipelines: {
       {
         stage: 1,
         name: 'Findings',
-        workflow_id: 'qa11TrialFindings',
+        workflow_id: 'qa11Explore',
         executor: 'explore',
         rules: [
           { id: 'W1-01', check: 'unique_ids', on_fail: 'retry' },
@@ -66,10 +66,10 @@ Then use it in QA 02:
 - The `detail` text goes to the stage as feedback after a `retry`. Write it so that an agent can act on it.
 - An unknown check name stops the run.
 
-## Turn a trial stage into a real one
+## Add a stage
 
-1. Duplicate a trial stage, for example **QA 11 Trial: Findings**.
-2. Replace the middle node with your agent or any other nodes. Keep **Report start** and **Submit result**.
+1. Duplicate **QA 11 Explore**.
+2. Replace the nodes between **Report start** and **Submit result** with your agent or any other nodes.
 3. Return the result in the [expected shape](orchestrator.md#output).
 4. In the workflow settings, select **QA 06 Errors** as the error workflow.
 5. Publish the workflow and put its ID in QA 02.

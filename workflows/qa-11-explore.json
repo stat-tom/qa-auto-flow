@@ -1,0 +1,115 @@
+{
+  "id": "qa11Explore",
+  "name": "QA 11 Explore",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Exploration stage\nAntigravity tests the application through the runner service on the host. QA 13 Retest replays the findings afterwards.\n\nNeeds the runner service and the qa-runner credential, see docs/setup.md.",
+        "width": 560,
+        "height": 170,
+        "color": 7
+      },
+      "id": "a1f0c6b2-5d31-4f0a-9a11-000000000001",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-40, -260]
+    },
+    {
+      "parameters": { "inputSource": "passthrough" },
+      "id": "a1f0c6b2-5d31-4f0a-9a11-000000000002",
+      "name": "Task from orchestrator",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": { "__rl": true, "mode": "name", "value": "qa_runs" },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            { "keyName": "run_id", "condition": "eq", "keyValue": "={{ $json.run_id }}" },
+            { "keyName": "step", "condition": "eq", "keyValue": "={{ $json.step }}" },
+            { "keyName": "status", "condition": "eq", "keyValue": "running" }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": { "execution_id": "={{ String($execution.id) }}" },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "execution_id", "displayName": "execution_id", "required": false, "defaultMatch": false, "display": true, "type": "string", "readOnly": false, "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "a1f0c6b2-5d31-4f0a-9a11-000000000003",
+      "name": "Report start",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://172.19.0.1:8765/explore",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ profile: $('Task from orchestrator').first().json.profile, feedback: $('Task from orchestrator').first().json.feedback }) }}",
+        "options": { "timeout": 1800000 }
+      },
+      "id": "a1f0c6b2-5d31-4f0a-9a11-000000000004",
+      "name": "Explore with Antigravity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 0],
+      "credentials": { "httpHeaderAuth": { "id": "qaRunnerHeader", "name": "qa-runner" } }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Puts the answer of the agent into the shape that the rules and the retest expect.\nconst task = $('Task from orchestrator').first().json;\nconst result = $input.first().json;\n\nconst areas = task.profile.areas || [];\nconst areaOf = (f) =>\n  (areas.find((a) => (a.requirements || []).some((r) => r.id === f.spec_ref)) || areas.find((a) => a.name === f.area) || {}).name || '';\n\nconst items = (result.findings || []).map((f, n) => ({\n  id: 'F-' + String(n + 1).padStart(2, '0'),\n  title: f.title, area: areaOf(f), spec_ref: f.spec_ref, also_violates: f.also_violates || [],\n  steps: f.steps, proof: f.proof, expected: f.expected, actual: f.actual, evidence: f.evidence,\n}));\n\n// The verdict follows from the recorded cases, not from a summary given by the agent.\nconst checked = areas.flatMap((a) => a.requirements || []).map((r) => {\n  const entry = (result.checked || []).find((c) => c.id === r.id);\n  const cases = (entry && entry.cases) || [];\n  const verdict = !cases.length ? 'not_tested' : cases.some((x) => !x.matches) ? 'failed' : 'passed';\n  return { id: r.id, cases, result: verdict };\n});\n\nreturn [{ json: {\n  run_id: task.run_id, stage: task.stage, step: task.step, revision: task.revision,\n  payload: {\n    meta: { executor: (task.profile.executors || {}).explore || 'antigravity', checked, denied_actions: [], agent: result.meta || {} },\n    items,\n  },\n} }];"
+      },
+      "id": "a1f0c6b2-5d31-4f0a-9a11-000000000007",
+      "name": "Build result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 0]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": { "__rl": true, "mode": "list", "value": "qa04SubmitResult", "cachedResultName": "QA 04 Submit result" },
+        "mode": "each",
+        "options": { "waitForSubWorkflow": true }
+      },
+      "id": "a1f0c6b2-5d31-4f0a-9a11-000000000008",
+      "name": "Submit result",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [880, 0]
+    }
+  ],
+  "connections": {
+    "Task from orchestrator": { "main": [[{ "node": "Report start", "type": "main", "index": 0 }]] },
+    "Report start": { "main": [[{ "node": "Explore with Antigravity", "type": "main", "index": 0 }]] },
+    "Explore with Antigravity": { "main": [[{ "node": "Build result", "type": "main", "index": 0 }]] },
+    "Build result": { "main": [[{ "node": "Submit result", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "qa06Errors"
+  },
+  "pinData": {},
+  "active": false,
+  "tags": [],
+  "meta": {}
+}

@@ -1935,6 +1935,30 @@
     },
     {
       "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "qa07Status",
+          "cachedResultName": "QA 07 Status"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "5b0e7c14-9d2a-4f63-b8a1-07c2d9e4a111",
+      "name": "Update status file",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        5000,
+        420
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
         "content": "### Notification\nReplace this node with Telegram or e-mail. The ready text is in the `title` and `text` fields.",
         "width": 260,
         "height": 160,
@@ -2306,6 +2330,22 @@
         [
           {
             "node": "Connect notification here",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Update status file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stage launched": {
+      "main": [
+        [
+          {
+            "node": "Update status file",
             "type": "main",
             "index": 0
           }

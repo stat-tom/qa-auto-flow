@@ -1,6 +1,6 @@
 # Agent deployment
 
-**Planned.** You do not need any of this for the current version, which has no AI stages. This page records the intended setup for them. The Compose file passed `docker compose config`, but the containers have not been started yet. Versions and options are as of December 2026.
+**Planned.** This page records the intended setup for the AI stages that do not exist yet. The exploration stage, which is built, does not need it: see [Setup](setup.md#test-testshop). The Compose file passed `docker compose config`, but the containers have not been started yet. Versions and options are as of December 2026.
 
 ## Containers
 
@@ -98,11 +98,13 @@ Nobody can answer a permission question in this mode, so set permissions beforeh
 {
   "modelProvider": "gemini",
   "permissions": {
-    "allow": ["mcp(playwright/*)", "command(git diff)", "command(git show)", "command(git log)"],
+    "allow": ["mcp(playwright/*)", "execute_url(127.0.0.1:8080)", "command(git diff)", "command(git show)", "command(git log)"],
     "deny": ["command(git push)", "command(git commit)"]
   }
 }
 ```
+
+`execute_url` names the address of the application. Without it, the CLI refuses to open the page and ends without a result.
 
 Add the browser server in `~/.gemini/config/mcp_config.json`:
 

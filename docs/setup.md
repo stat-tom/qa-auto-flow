@@ -1,6 +1,6 @@
 # Setup
 
-This page covers what you can run today: the orchestration core, three trial stages and the exploration stage. The trial stages return prepared results. They do not use an AI model, Jira or a browser, so running them costs nothing. [Exploration](#test-testshop) uses Antigravity and a browser.
+This page covers what you can run today: the orchestration core, the self-test and the exploration stage. The self-test uses prepared results instead of real stages. It does not use an AI model, Jira or a browser, so running it costs nothing. [Exploration](#test-testshop) uses Antigravity and a browser.
 
 ## Requirements
 
@@ -23,13 +23,19 @@ This page covers what you can run today: the orchestration core, three trial sta
    ```
 
 3. In n8n, open **QA 00 Setup** and run it. It creates four data tables and the demo projects `demo` and `demo-bad`.
+4. To get the [status file](orchestrator.md#status-file), mount a directory into the n8n service and recreate the container with `docker compose up -d n8n`:
+
+   ```yaml
+   volumes:
+     - /path/to/qa-auto-flow/status:/home/node/.n8n-files/qa-status
+   ```
 
 The script does the following:
 
 1. Checks that the service is running and that n8n is version 2.45 or later (2.x or 3.x).
 2. Stops if the workflows are already there, so that it does not overwrite your changes.
 3. Imports the files with their original IDs.
-4. Publishes nine workflows in the order their dependencies require. **QA 00 Setup** and **QA 90 Self-test** stay unpublished, because you run them by hand. **QA 14 Explore** stays unpublished until you [set up its service](#test-testshop).
+4. Publishes nine workflows in the order their dependencies require. **QA 00 Setup** stays unpublished, because you run it by hand. **QA 90 Self-test** is published, because the orchestrator calls it for the stages of the demo projects. **QA 11 Explore** stays unpublished until you [set up its service](#test-testshop).
 5. Checks that all nine are published.
 6. Restarts n8n. This interrupts any other workflow that is running at that moment.
 
@@ -59,10 +65,10 @@ Open **QA 90 Self-test** and run it. It starts 12 scenarios on the demo projects
 
 ## Test TestShop
 
-The exploration stage (**QA 14 Explore**) tests the application of a project profile:
+The `explore` pipeline tests the application of a project profile in two stages:
 
-1. **Antigravity** checks every requirement in a real browser, then explores the same areas for other defects.
-2. **Playwright** replays the steps of each finding twice in a new browser, without a model. A finding that is not reproduced both times is dropped.
+1. **QA 11 Explore.** Antigravity checks every requirement in a real browser, then explores the same areas for other defects.
+2. **QA 13 Retest.** Playwright replays the steps of each finding in a new browser, without a model, as many times as `limits.min_reproductions` says (2 by default). A finding that is not reproduced every time is dropped.
 
 Antigravity runs on the host, so n8n reaches it through a small service in `runner/`. The service accepts one request: run an exploration for a profile. Antigravity gets a browser and nothing else. It cannot run commands, and the run starts in an empty directory, so it tests the application from the outside.
 
@@ -116,9 +122,9 @@ TestShop has planted bugs. Adding `?fixed` to its address turns them off.
    rm /tmp/qa-runner-credential.json
    ```
 
-7. Publish **QA 14 Explore**. The install script does not publish it.
+7. Publish **QA 11 Explore**. The install script does not publish it.
 8. Add a row to `qa_projects`: `project` = `testshop`, `active` = `true`, `profile` = the content of [`projects/testshop.json`](../projects/testshop.json).
-9. Start a run for the project `testshop`. The findings are in the `accepted` column of `qa_artifacts`.
+9. Start a run for the project `testshop`. The confirmed findings are in the `accepted` column of the stage 8 row in `qa_artifacts`.
 
 The profile currently covers login only. `target.host_url` is the address Antigravity uses, `target.base_url` the one the retest uses.
 
@@ -137,7 +143,7 @@ Open `http://localhost:5678/form/qa-start` and fill in the form:
 | **Scope** | Scope of the run. For the `demo` project, type a scenario name from the table above |
 | **Resume run** | ID of a stopped run to resume. Leave it empty for a new run |
 
-To follow a run, open the data tables in n8n. `qa_runs` shows the current state, and `qa_decisions` shows each decision with its reason.
+To follow a run, open `status/STATUS.md` if you [mounted the directory](#install), or the data tables in n8n. `qa_runs` shows the current state, and `qa_decisions` shows each decision with its reason.
 
 ## Resume a stopped run
 

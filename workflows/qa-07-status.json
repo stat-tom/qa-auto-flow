@@ -1,0 +1,144 @@
+{
+  "id": "qa07Status",
+  "name": "QA 07 Status",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Status file\nThe orchestrator calls this after every change. The file is rebuilt from the data tables and shows one project: the one with the latest activity. Self-test runs are left out.\n\nNeeds a directory mounted at `/home/node/.n8n-files/qa-status`, see docs/setup.md.",
+        "width": 560,
+        "height": 190,
+        "color": 7
+      },
+      "id": "d4f9a6e3-8b52-4c0d-ae24-000000000001",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-40, -260]
+    },
+    {
+      "parameters": { "inputSource": "passthrough" },
+      "id": "d4f9a6e3-8b52-4c0d-ae24-000000000002",
+      "name": "Called by the orchestrator",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": { "__rl": true, "mode": "name", "value": "qa_runs" },
+        "returnAll": true
+      },
+      "id": "d4f9a6e3-8b52-4c0d-ae24-000000000003",
+      "name": "Get runs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [220, 0],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The file follows the latest activity. Self-test runs do not count, otherwise every test would replace it.\nconst runs = $input.all().map((i) => i.json).filter((r) => r.run_id && !String(r.sprint).startsWith('selftest-'));\nif (!runs.length) return [];\nconst latest = runs.reduce((a, b) => (new Date(b.updatedAt) > new Date(a.updatedAt) ? b : a));\nreturn [{ json: latest }];"
+      },
+      "id": "d4f9a6e3-8b52-4c0d-ae24-000000000004",
+      "name": "Pick run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": { "__rl": true, "mode": "list", "value": "qa02Config", "cachedResultName": "QA 02 Configuration" },
+        "mode": "once",
+        "options": { "waitForSubWorkflow": true }
+      },
+      "id": "d4f9a6e3-8b52-4c0d-ae24-000000000005",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [660, 0]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": { "__rl": true, "mode": "name", "value": "qa_decisions" },
+        "matchType": "allConditions",
+        "filters": { "conditions": [{ "keyName": "run_id", "condition": "eq", "keyValue": "={{ $('Pick run').first().json.run_id }}" }] },
+        "returnAll": true
+      },
+      "id": "d4f9a6e3-8b52-4c0d-ae24-000000000006",
+      "name": "Get decisions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [880, 0],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": { "__rl": true, "mode": "name", "value": "qa_artifacts" },
+        "matchType": "allConditions",
+        "filters": { "conditions": [{ "keyName": "run_id", "condition": "eq", "keyValue": "={{ $('Pick run').first().json.run_id }}" }] },
+        "returnAll": true
+      },
+      "id": "d4f9a6e3-8b52-4c0d-ae24-000000000007",
+      "name": "Get results",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [1100, 0],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the whole file from the tables, so it cannot drift away from them.\nconst run = $('Pick run').first().json;\nconst config = $('Configuration').first().json.config;\nconst decisions = $('Get decisions').all().map((i) => i.json).filter((d) => d.run_id).sort((a, b) => a.id - b.id);\nconst results = $input.all().map((i) => i.json).filter((a) => a.run_id).sort((a, b) => a.step - b.step);\nconst others = $('Get runs').all().map((i) => i.json)\n  .filter((r) => r.project === run.project && r.run_id !== run.run_id && !String(r.sprint).startsWith('selftest-'))\n  .sort((a, b) => b.id - a.id).slice(0, 10);\n\nconst parse = (text, fallback) => { try { const v = JSON.parse(text); return v === null ? fallback : v; } catch (e) { return fallback; } };\n// Titles and reasons come from agents, so they must not break the tables or add markup.\nconst cell = (v) => String(v === undefined || v === null || v === '' ? '-' : v)\n  .replace(/\\s*[\\r\\n]+\\s*/g, ' ').replace(/\\|/g, '\\\\|').replace(/</g, '&lt;').slice(0, 300);\nconst time = (v) => new Date(v).toISOString().slice(0, 16).replace('T', ' ');\nconst table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.map(cell).join(' | ')} |`)];\n\nconst stages = (config.pipelines[run.pipeline] || { stages: [] }).stages;\nconst nameOf = (n) => (stages.find((s) => s.stage === n) || {}).name || `Stage ${n}`;\nconst active = run.status === 'running' || run.status === 'checking';\nconst accepted = results.filter((a) => a.status === 'accepted');\nconst itemsOf = (a) => parse(a.accepted, {}).items || [];\n\nconst stageRows = stages.map((s) => {\n  const mine = decisions.filter((d) => d.stage === s.stage);\n  const last = mine[mine.length - 1];\n  const current = run.stage === s.stage;\n  let status;\n  if (active && current) status = 'in progress';\n  else if (run.status === 'stopped' && current) status = 'stopped';\n  else if (last && ['pass', 'drop_item'].includes(last.decision)) status = 'done';\n  else if (last && last.decision === 'goto') status = 'sent back';\n  else status = run.status === 'finished' ? 'skipped' : run.status === 'stopped' ? 'not run' : 'waiting';\n  const result = accepted.filter((a) => a.stage === s.stage).pop();\n  const items = result ? `${itemsOf(result).length} kept, ${parse(result.dropped, []).length} dropped` : '';\n  return [`${s.stage}. ${s.name}`, s.workflow_id, status, mine.length + (active && current ? 1 : 0), items];\n});\n\nconst log = decisions.map((d) => [d.step, nameOf(d.stage), d.decision, time(d.createdAt), d.reason]);\nif (active) log.push([run.step, nameOf(run.stage), 'in progress', '', '']);\n\nconst lines = [\n  `# QA status: ${cell(run.project)}`,\n  '',\n  '_Written by the orchestrator from the data tables. Do not edit: it is overwritten, and starts over for another project._',\n  '',\n  `- **Run:** ${cell(run.run_id)}`,\n  `- **Sprint:** ${cell(run.sprint)}`,\n  `- **Status:** ${cell(run.status)}${run.reason ? ' (' + cell(run.reason) + ')' : ''}`,\n  `- **Last change:** ${time(run.updatedAt)} UTC`,\n  '',\n  '## Stages',\n  '',\n  ...(stageRows.length ? table(['Stage', 'Workflow', 'Status', 'Attempts', 'Items'], stageRows) : ['No stages: the pipeline of this run is unknown.']),\n  '',\n  '## Steps',\n  '',\n  ...(log.length ? table(['Step', 'Stage', 'Decision', 'Time (UTC)', 'Reason'], log) : ['Nothing yet.']),\n];\n\nconst latest = accepted[accepted.length - 1];\nif (latest) {\n  const items = itemsOf(latest);\n  lines.push('', `## Findings after ${nameOf(latest.stage)}`, '');\n  lines.push(...(items.length\n    ? table(['ID', 'Title', 'Requirement', 'Reproduced'], items.map((i) => [i.id, i.title || i.summary || i.result, i.spec_ref, i.reproduced_count]))\n    : ['No findings.']));\n}\n\nif (others.length) {\n  lines.push('', '## Earlier runs', '', ...table(['Run', 'Sprint', 'Status', 'Reason'], others.map((r) => [r.run_id, r.sprint, r.status, r.reason])));\n}\n\nreturn [{ json: { text: lines.join('\\n') + '\\n' } }];"
+      },
+      "id": "d4f9a6e3-8b52-4c0d-ae24-000000000008",
+      "name": "Render status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, 0]
+    },
+    {
+      "parameters": { "operation": "toText", "sourceProperty": "text", "options": { "fileName": "STATUS.md" } },
+      "id": "d4f9a6e3-8b52-4c0d-ae24-000000000009",
+      "name": "To file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [1540, 0]
+    },
+    {
+      "parameters": { "operation": "write", "fileName": "/home/node/.n8n-files/qa-status/STATUS.md", "options": {} },
+      "id": "d4f9a6e3-8b52-4c0d-ae24-000000000010",
+      "name": "Write file",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [1760, 0]
+    }
+  ],
+  "connections": {
+    "Called by the orchestrator": { "main": [[{ "node": "Get runs", "type": "main", "index": 0 }]] },
+    "Get runs": { "main": [[{ "node": "Pick run", "type": "main", "index": 0 }]] },
+    "Pick run": { "main": [[{ "node": "Configuration", "type": "main", "index": 0 }]] },
+    "Configuration": { "main": [[{ "node": "Get decisions", "type": "main", "index": 0 }]] },
+    "Get decisions": { "main": [[{ "node": "Get results", "type": "main", "index": 0 }]] },
+    "Get results": { "main": [[{ "node": "Render status", "type": "main", "index": 0 }]] },
+    "Render status": { "main": [[{ "node": "To file", "type": "main", "index": 0 }]] },
+    "To file": { "main": [[{ "node": "Write file", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "active": false,
+  "tags": [],
+  "meta": {}
+}

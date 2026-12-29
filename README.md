@@ -2,7 +2,7 @@
 
 n8n workflows that move a manual-testing process forward stage by stage. An orchestrator launches each stage, checks its result against rules written in code, and only then launches the next one. Nobody has to approve anything between stages.
 
-The full design covers nine stages, from requirements to a Go/No-Go report. This repository currently contains the orchestrator, three trial stages and a first version of the exploration stage: Antigravity tests the application and Playwright replays what it found. It has been tried on the login area of [TestShop](TestShop_buggy/).
+The full design covers nine stages, from requirements to a Go/No-Go report. This repository currently contains the orchestrator and first versions of two stages: exploration by Antigravity and a retest of its findings by Playwright. They have been tried on the login area of [TestShop](TestShop_buggy/).
 
 The workflows contain nothing specific to one application. Everything that differs between projects lives in a project profile.
 
@@ -13,8 +13,8 @@ This is work in progress. The orchestration core is built. Of the stages that ca
 | Part | State |
 |---|---|
 | Orchestrator, rules engine, watchdog, error handler, data tables | Built |
-| Three trial stages with prepared results, plus a self-test with 12 scenarios | Built |
-| Exploration stage (QA 14): Antigravity explores, Playwright replays each finding without a model | Built. On TestShop login, Antigravity found the planted bugs and the retest reproduced them, see [Test TestShop](docs/setup.md#test-testshop) |
+| A self-test with 12 scenarios, which stands in for the stages with prepared results | Built |
+| Exploration (QA 11) and retest (QA 13): Antigravity explores, Playwright replays each finding without a model | Built. On TestShop login, Antigravity found the planted bugs and the replay reproduced them, see [Test TestShop](docs/setup.md#test-testshop) |
 | The other AI stages, Jira integration, fix verification | Designed, see [Architecture](docs/architecture.md) |
 
 The self-test described in [Setup](docs/setup.md) passes on n8n 2.45.4. Run it first after installing.
@@ -79,7 +79,8 @@ Do not import the files with the button in the editor. The editor gives workflow
 .
 ├── README.md
 ├── install.sh           install script
-├── workflows/           12 n8n workflow files
+├── workflows/           11 n8n workflow files
+├── status/              STATUS.md of the project under test, written by the orchestrator
 ├── projects/            project profiles to copy into qa_projects
 ├── runner/              host service that runs Antigravity for n8n
 ├── TestShop_buggy/      application under test, with planted bugs
@@ -97,4 +98,4 @@ Do not import the files with the button in the editor. The editor gives workflow
 
 ## Background
 
-The nine-stage process comes from [agentic-manual-testing-roadmap](https://github.com/stat-tom/agentic-manual-testing-roadmap), where a person moves work from one stage to the next. This project automates those transitions. BookNow, the sample application used there, serves here only as a reference application with known bugs.
+The nine-stage process comes from [agentic-manual-testing-roadmap](https://github.com/stat-tom/agentic-manual-testing-roadmap), where a person moves work from one stage to the next. This project automates those transitions. The application under test here is [TestShop](TestShop_buggy/), a small web shop with planted bugs, listed in the [roadmap](docs/roadmap.md).
