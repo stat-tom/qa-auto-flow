@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Untitled</title>
+  <meta name="claude:search" content="A small demo online shop with four products, made for practising testing. Log in with the demo account shown on the login page, sort the products, add them to the cart and go through the checkout steps. It has a dark header, a teal accent colour and a simple card layout, like a practice web shop for testers.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar hidden" id="topbar">
+    <button class="icon-btn" data-action="menu" data-test="menu-button" aria-label="Open menu">☰</button>
+    <button class="brand" data-action="go" data-to="inventory" data-test="brand">Test<span>Shop</span></button>
+    <button class="icon-btn cart-btn" data-action="go" data-to="cart" data-test="cart-link" aria-label="Shopping cart">🛒<span class="cart-badge hidden" id="cart-badge" data-test="cart-badge">0</span></button>
+  </header>
+
+  <div class="backdrop hidden" id="backdrop" data-action="menu"></div>
+  <nav class="menu hidden" id="menu" aria-label="Main menu">
+    <button class="menu-item" data-action="go" data-to="inventory" data-test="menu-all-items">All Items</button>
+    <button class="menu-item" data-action="logout" data-test="menu-logout">Logout</button>
+    <button class="menu-item" data-action="reset" data-test="menu-reset">Reset App State</button>
+  </nav>
+
+  <main id="app"></main>
+
+  <footer class="footer">© 2026 TestShop. A demo shop for practising testing.</footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
