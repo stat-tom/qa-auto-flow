@@ -226,8 +226,6 @@ When changing functionality:
 
 ## 14. Execution Restrictions
 
-- Do not execute terminal commands without approval.
-- Do not run tests or builds without approval.
 - Do not install packages without approval.
 - Do not execute install.sh without approval.
 - Do not import or publish n8n workflows without approval.
