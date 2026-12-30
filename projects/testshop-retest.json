@@ -1,0 +1,9 @@
+{
+  "pipeline": "jira_retest",
+  "environment": "test",
+  "tracker": { "type": "jira", "project_key": "N8N" },
+  "target": { "type": "web", "base_url": "http://testshop/", "host_url": "http://localhost:8080/" },
+  "executors": { "verify": "playwright" },
+  "limits": { "max_revisions": 1, "min_reproductions": 2, "stage_timeout_min": 15 },
+  "human_approval": []
+}

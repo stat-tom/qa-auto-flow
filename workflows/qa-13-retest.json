@@ -4,7 +4,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Retest stage\nPlaywright replays every finding of the previous stage, each time in a new browser context, as many times as `limits.min_reproductions` says (2 by default). No AI model is used.",
+        "content": "## Retest stage\nPlaywright replays every finding of the previous stage, each time in a new browser context, as many times as `limits.min_reproductions` says (2 by default). No AI model is used.\nIn the `jira_retest` pipeline it replays only the Jira tickets whose status is Ready For Test.",
         "width": 560,
         "height": 130,
         "color": 7
@@ -56,14 +56,76 @@
     },
     {
       "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "loose", "version": 2 },
+          "conditions": [
+            { "id": "c3e8b5d2-7a41-4b9c-9d13-00000000000a", "leftValue": "={{ $('Task from orchestrator').first().json.profile.pipeline }}", "rightValue": "jira_retest", "operator": { "type": "string", "operation": "equals" } }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3e8b5d2-7a41-4b9c-9d13-000000000008",
+      "name": "Tickets from Jira?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
+        "resource": "issue",
+        "operation": "getAll",
+        "returnAll": true,
+        "options": {
+          "jql": "={{ 'project = \"' + $('Task from orchestrator').first().json.profile.tracker.project_key + '\" AND status = \"Ready For Test\" ORDER BY key' }}",
+          "fields": "summary,description,status"
+        }
+      },
+      "id": "c3e8b5d2-7a41-4b9c-9d13-000000000009",
+      "name": "Get Ready For Test tickets",
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 1,
+      "position": [660, 220],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Builds a fixed Playwright script that replays every finding min_reproductions times, each time in a new browser context.\n// The findings are passed to it as data. Nothing written by the agent is executed as code.\nconst task = $('Task from orchestrator').first().json;\nconst target = task.profile.target;\nconst base = target.base_url;\nconst onHost = target.host_url || base;\nconst attempts = Math.max(1, Number((task.profile.limits || {}).min_reproductions ?? 2));\n// The agent saw the application at the host address, the browser container uses base_url.\nconst local = (s) => (s === undefined ? undefined : String(s).split(onHost).join(base));\nconst findings = (task.input.items || []).map((f) => ({\n  id: f.id,\n  steps: (f.steps || []).map((s) => ({ ...s, path: local(s.path) })),\n  proof: { ...f.proof, value: local(f.proof && f.proof.value) },\n}));\n\nconst replay = async (page, findings, base, attempts) => {\n  const browser = page.context().browser();\n  const find = (p, t) =>\n    t.by === 'role' ? p.getByRole(t.value, t.name ? { name: t.name } : {})\n    : t.by === 'placeholder' ? p.getByPlaceholder(t.value)\n    : t.by === 'label' ? p.getByLabel(t.value)\n    : t.by === 'text' ? p.getByText(t.value)\n    : p.locator(t.value);\n  const address = async (p, path) => {\n    const [url, allowed] = await p.evaluate(([a, b]) => [new URL(a, b).href, new URL(a, b).origin === new URL(b).origin], [path || '', base]);\n    if (!allowed) throw new Error('Address outside the application: ' + url);\n    return url;\n  };\n  const act = async (p, s) => {\n    if (s.action === 'goto') return p.goto(await address(p, s.path));\n    if (s.action === 'press' && !s.target) return p.keyboard.press(s.value);\n    const element = find(p, s.target).first();\n    if (s.action === 'fill') return element.fill(s.value || '');\n    if (s.action === 'click') return element.click();\n    if (s.action === 'press') return element.press(s.value);\n    throw new Error('Unknown action: ' + s.action);\n  };\n  const holds = async (p, c) => {\n    if (c.type === 'url_contains') return p.url().includes(c.value);\n    if (c.type === 'url_not_contains') return !p.url().includes(c.value);\n    if (c.type === 'title_equals') return (await p.title()) === c.value;\n    if (c.type === 'title_not_equals') return (await p.title()) !== c.value;\n    if (c.type === 'visible') return find(p, c.target).first().isVisible();\n    if (c.type === 'not_visible') return !(await find(p, c.target).first().isVisible());\n    if (c.type === 'attribute_equals') return (await find(p, c.target).first().getAttribute(c.attribute)) === c.value;\n    throw new Error('Unknown proof: ' + c.type);\n  };\n\n  const out = [];\n  for (const f of findings) {\n    let reproduced = 0;\n    const errors = [];\n    for (let attempt = 0; attempt < attempts; attempt++) {\n      const context = await browser.newContext();\n      try {\n        const p = await context.newPage();\n        p.setDefaultTimeout(5000);\n        if (!f.steps.length || f.steps[0].action !== 'goto') throw new Error('The first step must be goto');\n        for (const s of f.steps) await act(p, s);\n        await p.waitForTimeout(500);\n        if (await holds(p, f.proof)) reproduced++;\n        else errors.push('The proof did not hold');\n      } catch (e) {\n        errors.push(e.message.split('\\n')[0]);\n      } finally {\n        await context.close();\n      }\n    }\n    out.push({ id: f.id, reproduced, note: errors.join('; ') });\n  }\n  return out;\n};\n\nreturn [{ json: { code: `async (page) => (${replay.toString()})(page, ${JSON.stringify(findings)}, ${JSON.stringify(base)}, ${attempts})` } }];"
+        "jsCode": "// Turns the tickets into items for the replay. The steps and the proof come from a JSON block in the description.\n// A ticket without a usable block stays on the list, with no steps, and comes out as blocked.\nconst BLOCK = /\\{(code|noformat)(?::[^}]*)?\\}([\\s\\S]*?)\\{\\1\\}|```[a-z]*([\\s\\S]*?)```/g;\nconst replayOf = (description) => {\n  for (const m of String(description || '').matchAll(BLOCK)) {\n    try {\n      const { steps, proof } = JSON.parse((m[2] ?? m[3]).replace(/\\u00a0/g, ' '));\n      if (Array.isArray(steps) && steps.length && steps.every((s) => s && typeof s === 'object') && proof && proof.type) return { steps, proof };\n    } catch (e) {}\n  }\n  return { steps: [], proof: null };\n};\n\nconst items = $input.all().map((i) => i.json).filter((t) => t.key)\n  .map((t) => ({ id: t.key, title: t.fields.summary, ...replayOf(t.fields.description) }));\nreturn [{ json: { items } }];"
+      },
+      "id": "c3e8b5d2-7a41-4b9c-9d13-00000000000b",
+      "name": "Read tickets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "loose", "version": 2 },
+          "conditions": [
+            { "id": "c3e8b5d2-7a41-4b9c-9d13-00000000000c", "leftValue": "={{ $json.items.length }}", "rightValue": 0, "operator": { "type": "number", "operation": "gt" } }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c3e8b5d2-7a41-4b9c-9d13-00000000000d",
+      "name": "Any ticket?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1100, 220]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds a fixed Playwright script that replays every finding min_reproductions times, each time in a new browser context.\n// The findings are passed to it as data. Nothing written by the agent is executed as code.\nconst task = $('Task from orchestrator').first().json;\nconst target = task.profile.target;\nconst base = target.base_url;\nconst onHost = target.host_url || base;\nconst attempts = Math.max(1, Number((task.profile.limits || {}).min_reproductions ?? 2));\n// The agent saw the application at the host address, the browser container uses base_url.\nconst local = (s) => (s === undefined ? undefined : String(s).split(onHost).join(base));\nconst source = task.profile.pipeline === 'jira_retest' ? $('Read tickets').first().json.items : task.input.items || [];\nconst findings = source.map((f) => ({\n  id: f.id,\n  steps: (f.steps || []).map((s) => ({ ...s, path: local(s.path) })),\n  proof: { ...f.proof, value: local(f.proof && f.proof.value) },\n}));\n\nconst replay = async (page, findings, base, attempts) => {\n  const browser = page.context().browser();\n  const find = (p, t) =>\n    t.by === 'role' ? p.getByRole(t.value, t.name ? { name: t.name } : {})\n    : t.by === 'placeholder' ? p.getByPlaceholder(t.value)\n    : t.by === 'label' ? p.getByLabel(t.value)\n    : t.by === 'text' ? p.getByText(t.value)\n    : p.locator(t.value);\n  const address = async (p, path) => {\n    const [url, allowed] = await p.evaluate(([a, b]) => [new URL(a, b).href, new URL(a, b).origin === new URL(b).origin], [path || '', base]);\n    if (!allowed) throw new Error('Address outside the application: ' + url);\n    return url;\n  };\n  const act = async (p, s) => {\n    if (s.action === 'goto') return p.goto(await address(p, s.path));\n    if (s.action === 'press' && !s.target) return p.keyboard.press(s.value);\n    const element = find(p, s.target).first();\n    if (s.action === 'fill') return element.fill(s.value || '');\n    if (s.action === 'click') return element.click();\n    if (s.action === 'press') return element.press(s.value);\n    throw new Error('Unknown action: ' + s.action);\n  };\n  const holds = async (p, c) => {\n    if (c.type === 'url_contains') return p.url().includes(c.value);\n    if (c.type === 'url_not_contains') return !p.url().includes(c.value);\n    if (c.type === 'title_equals') return (await p.title()) === c.value;\n    if (c.type === 'title_not_equals') return (await p.title()) !== c.value;\n    if (c.type === 'visible') return find(p, c.target).first().isVisible();\n    if (c.type === 'not_visible') return !(await find(p, c.target).first().isVisible());\n    if (c.type === 'attribute_equals') return (await find(p, c.target).first().getAttribute(c.attribute)) === c.value;\n    throw new Error('Unknown proof: ' + c.type);\n  };\n\n  const out = [];\n  for (const f of findings) {\n    let reproduced = 0;\n    let refuted = 0;\n    const errors = [];\n    for (let attempt = 0; attempt < attempts; attempt++) {\n      const context = await browser.newContext();\n      try {\n        const p = await context.newPage();\n        p.setDefaultTimeout(5000);\n        if (!f.steps.length || f.steps[0].action !== 'goto') throw new Error('The first step must be goto');\n        for (const s of f.steps) await act(p, s);\n        await p.waitForTimeout(500);\n        if (await holds(p, f.proof)) reproduced++;\n        else { refuted++; errors.push('The proof did not hold'); }\n      } catch (e) {\n        errors.push(e.message.split('\\n')[0]);\n      } finally {\n        await context.close();\n      }\n    }\n    // A step that could not be performed says nothing about the bug, so it never counts as fixed.\n    const result = reproduced ? 'failed' : refuted === attempts ? 'passed' : 'blocked';\n    out.push({ id: f.id, reproduced, result, note: errors.join('; ') });\n  }\n  return out;\n};\n\nreturn [{ json: { code: `async (page) => (${replay.toString()})(page, ${JSON.stringify(findings)}, ${JSON.stringify(base)}, ${attempts})` } }];"
       },
       "id": "c3e8b5d2-7a41-4b9c-9d13-000000000004",
       "name": "Prepare retest",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [440, 0]
+      "position": [1320, 0]
     },
     {
       "parameters": {
@@ -77,18 +139,18 @@
       "name": "Retest with Playwright",
       "type": "@n8n/n8n-nodes-langchain.mcpClient",
       "typeVersion": 1.1,
-      "position": [660, 0]
+      "position": [1540, 0]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Adds the outcome of the replays to every finding.\nconst task = $('Task from orchestrator').first().json;\n\n// The browser server answers with text that contains a \"### Result\" section.\nconst texts = [];\n(function collect(v) {\n  if (typeof v === 'string') texts.push(v);\n  else if (v && typeof v === 'object') Object.values(v).forEach(collect);\n})($input.first().json);\nconst answer = texts.find((t) => t.includes('### Result'));\nif (!answer) throw new Error('The retest failed: ' + (texts.join(' ').slice(0, 500) || 'empty answer'));\nconst retests = JSON.parse(answer.split('### Result')[1].split('\\n### ')[0].trim());\n\nconst items = (task.input.items || []).map((f) => {\n  const again = retests.find((r) => r.id === f.id) || {};\n  return { ...f, reproduced_count: again.reproduced || 0, reproduction_note: again.note || '' };\n});\n\nreturn [{ json: {\n  run_id: task.run_id, stage: task.stage, step: task.step, revision: task.revision,\n  payload: {\n    meta: { executor: (task.profile.executors || {}).verify || 'playwright', denied_actions: [] },\n    items,\n  },\n} }];"
+        "jsCode": "// Adds the outcome of the replays to every finding or ticket.\nconst task = $('Task from orchestrator').first().json;\nconst fromJira = task.profile.pipeline === 'jira_retest';\nconst source = fromJira ? $('Read tickets').first().json.items : task.input.items || [];\n\n// Without a ticket the browser is not called at all.\nlet retests = [];\nif (!fromJira || source.length) {\n  // The browser server answers with text that contains a \"### Result\" section.\n  const texts = [];\n  (function collect(v) {\n    if (typeof v === 'string') texts.push(v);\n    else if (v && typeof v === 'object') Object.values(v).forEach(collect);\n  })($input.first().json);\n  const answer = texts.find((t) => t.includes('### Result'));\n  if (!answer) throw new Error('The retest failed: ' + (texts.join(' ').slice(0, 500) || 'empty answer'));\n  retests = JSON.parse(answer.split('### Result')[1].split('\\n### ')[0].trim());\n}\n\nconst items = source.map((f) => {\n  const again = retests.find((r) => r.id === f.id) || {};\n  const item = { ...f, reproduced_count: again.reproduced || 0, reproduction_note: again.note || '' };\n  if (!fromJira) return item;\n  if (!f.steps.length) item.reproduction_note = 'No JSON block with steps and proof in the description';\n  return { ...item, result: again.result || 'blocked' };\n});\n\nreturn [{ json: {\n  run_id: task.run_id, stage: task.stage, step: task.step, revision: task.revision,\n  payload: {\n    meta: { executor: (task.profile.executors || {}).verify || 'playwright', denied_actions: [] },\n    items,\n  },\n} }];"
       },
       "id": "c3e8b5d2-7a41-4b9c-9d13-000000000006",
       "name": "Build result",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [880, 0]
+      "position": [1760, 0]
     },
     {
       "parameters": {
@@ -101,12 +163,16 @@
       "name": "Submit result",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1100, 0]
+      "position": [1980, 0]
     }
   ],
   "connections": {
     "Task from orchestrator": { "main": [[{ "node": "Report start", "type": "main", "index": 0 }]] },
-    "Report start": { "main": [[{ "node": "Prepare retest", "type": "main", "index": 0 }]] },
+    "Report start": { "main": [[{ "node": "Tickets from Jira?", "type": "main", "index": 0 }]] },
+    "Tickets from Jira?": { "main": [[{ "node": "Get Ready For Test tickets", "type": "main", "index": 0 }], [{ "node": "Prepare retest", "type": "main", "index": 0 }]] },
+    "Get Ready For Test tickets": { "main": [[{ "node": "Read tickets", "type": "main", "index": 0 }]] },
+    "Read tickets": { "main": [[{ "node": "Any ticket?", "type": "main", "index": 0 }]] },
+    "Any ticket?": { "main": [[{ "node": "Prepare retest", "type": "main", "index": 0 }], [{ "node": "Build result", "type": "main", "index": 0 }]] },
     "Prepare retest": { "main": [[{ "node": "Retest with Playwright", "type": "main", "index": 0 }]] },
     "Retest with Playwright": { "main": [[{ "node": "Build result", "type": "main", "index": 0 }]] },
     "Build result": { "main": [[{ "node": "Submit result", "type": "main", "index": 0 }]] }
