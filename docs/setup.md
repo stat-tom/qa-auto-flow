@@ -1,6 +1,6 @@
 # Setup
 
-This page covers what you can run today: the orchestration core, the self-test and the exploration stage. The self-test uses prepared results instead of real stages. It does not use an AI model, Jira or a browser, so running it costs nothing. [Exploration](#test-testshop) uses Antigravity and a browser.
+This page covers what you can run today: the orchestration core, the self-test and the exploration stage. The self-test uses prepared results instead of real stages. It does not use an AI model, Jira or a browser, so running it costs nothing. [Exploration](#test-testshop) uses Antigravity and a browser. [Retest of Jira tickets](#retest-jira-tickets) uses Jira and a browser.
 
 ## Requirements
 
@@ -67,7 +67,7 @@ Open **QA 90 Self-test** and run it. It starts 12 scenarios on the demo projects
 
 The `explore` pipeline tests the application of a project profile in two stages:
 
-1. **QA 11 Explore.** Antigravity checks every requirement in a real browser, then explores the same areas for other defects.
+1. **QA 11 Explore.** Antigravity checks every requirement in a real browser, then explores the same areas for other defects. Each area of the profile gets its own session, one after another, so the profile should cover the whole application.
 2. **QA 13 Retest.** Playwright replays the steps of each finding in a new browser, without a model, as many times as `limits.min_reproductions` says (2 by default). A finding that is not reproduced every time is dropped.
 
 Antigravity runs on the host, so n8n reaches it through a small service in `runner/`. The service accepts one request: run an exploration for a profile. Antigravity gets a browser and nothing else. It cannot run commands, and the run starts in an empty directory, so it tests the application from the outside.
@@ -85,7 +85,7 @@ TestShop has planted bugs. Adding `?fixed` to its address turns them off.
        command: [--headless, --browser, chromium, --no-sandbox, --port, "8931", --host, 0.0.0.0, --allowed-hosts, "playwright-mcp:8931", --isolated]
      testshop:
        image: nginx:alpine
-       volumes: ["/path/to/qa-auto-flow/TestShop_buggy:/usr/share/nginx/html:ro"]
+       volumes: ["/path/to/qa-auto-flow/resources/TestShop_buggy:/usr/share/nginx/html:ro"]
        ports: ["127.0.0.1:8080:80"]
    ```
 
@@ -126,11 +126,39 @@ TestShop has planted bugs. Adding `?fixed` to its address turns them off.
 8. Add a row to `qa_projects`: `project` = `testshop`, `active` = `true`, `profile` = the content of [`projects/testshop.json`](../projects/testshop.json).
 9. Start a run for the project `testshop`. The confirmed findings are in the `accepted` column of the stage 8 row in `qa_artifacts`.
 
-The profile currently covers login only. `target.host_url` is the address Antigravity uses, `target.base_url` the one the retest uses.
+The profile covers the whole application, described in the [requirements](../resources/testshop-requirements.md): login, products, cart, checkout and navigation. `target.host_url` is the address Antigravity uses, `target.base_url` the one the retest uses.
 
-One exploration of the login area takes about 10 minutes and used about half of the weekly Antigravity limit of a personal account. Check `agy usage` before you start. To try another model, set `agy_model` in the profile to a name from `agy models`.
+One exploration of the login area alone takes about 10 minutes and used about half of the weekly Antigravity limit of a personal account, so the whole application needs a much larger limit. Check `agy usage` before you start. To try another model, set `agy_model` in the profile to a name from `agy models`.
+
+A session may take up to 25 minutes, so set `limits.stage_timeout_min` to at least 30 for each area. If one session fails, the whole stage is repeated or stops, and the results of the other areas are not kept. To explore less, remove areas from the profile.
 
 To try an exploration without n8n: `node runner/explore.mjs projects/testshop.json`.
+
+## Retest Jira tickets
+
+The `jira_retest` pipeline replays only the tickets of one Jira project whose status is **Ready For Test**. It needs the `playwright-mcp` and application services from [Test TestShop](#test-testshop), but not Antigravity.
+
+1. Open **QA 13 Retest**, select your **Jira Software Cloud API** credential in the node **Get Ready For Test tickets**, and publish the workflow.
+2. Add a row to `qa_projects`: `project` = `testshop-retest`, `active` = `true`, `profile` = the content of [`projects/testshop-retest.json`](../projects/testshop-retest.json). `tracker.project_key` is the Jira project, `N8N` in this file.
+3. Put a code block with the replay steps into the description of each ticket:
+
+   ```json
+   {
+     "steps": [{ "action": "goto", "path": "http://localhost:8080/" }],
+     "proof": { "type": "title_equals", "value": "Untitled" }
+   }
+   ```
+
+   The format is the one exploration uses, see [`runner/result.schema.json`](../runner/result.schema.json). `proof` describes the **bug**: it holds while the bug is there.
+4. Start a run for the project `testshop-retest`. The results are in `status/STATUS.md` and in `qa_artifacts`.
+
+| Result | Meaning |
+|---|---|
+| `passed` | All steps ran in every attempt and the proof never held |
+| `failed` | The proof held at least once, so the bug is still there |
+| `blocked` | A step could not be performed, or the ticket has no usable code block |
+
+The tickets are read every time the stage starts, also after a retry or a resume. When no ticket is Ready For Test, nothing is replayed and the run stops with rule `J8-01`. Nothing is written back to Jira.
 
 ## Start a run
 

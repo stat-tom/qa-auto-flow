@@ -44,7 +44,8 @@ Respect the existing directory structure:
 - runner/ – Antigravity runner service
 - status/ – generated execution status
 - docs/ – architecture and technical documentation
-- TestShop_buggy/ – application under test
+- resources/ – application requirements
+- resources/TestShop_buggy/ – application under test
 - .vscode/ – development environment configuration
 - install.sh – installation and deployment script
 

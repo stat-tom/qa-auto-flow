@@ -73,7 +73,7 @@ flowchart LR
 
 Stage 8 also runs every test case that has no result yet. The original process moves from writing test cases straight to exploration, so some prepared cases could be left without a run.
 
-In the built version, the replay that stage 4 needs is a workflow of its own, **QA 13 Retest**, listed as stage 8 in the `explore` pipeline. It confirms new findings and takes no screenshots. Verifying fixes with it is planned.
+In the built version, the replay that stage 4 needs is a workflow of its own, **QA 13 Retest**, listed as stage 8 in the `explore` pipeline. It confirms new findings and takes no screenshots. In the `jira_retest` pipeline it also [replays Jira tickets that are Ready For Test](setup.md#retest-jira-tickets). The rest of stage 8, such as the check of the build and the evidence, is planned.
 
 ## Rules between stages
 

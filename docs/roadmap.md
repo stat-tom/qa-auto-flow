@@ -2,7 +2,7 @@
 
 The order follows the biggest unknowns, not the stage numbers. Every step ends with a test that can be repeated.
 
-The reference application is [TestShop](../TestShop_buggy/), a small web shop in this repository. Adding `?fixed` to its address turns all planted bugs off. The list below makes it possible to measure what the agents find and what they miss. Do not give it to an agent.
+The reference application is [TestShop](../resources/TestShop_buggy/), a small web shop in this repository. Adding `?fixed` to its address turns all planted bugs off. The list below makes it possible to measure what the agents find and what they miss. Do not give it to an agent.
 
 | ID | Area | Planted bug |
 |---|---|---|
@@ -24,7 +24,7 @@ The reference application is [TestShop](../TestShop_buggy/), a small web shop in
 | TS-16 | Checkout | The total leaves out the tax |
 | TS-17 | Checkout | The cart is not emptied after the order is finished |
 
-TestShop has no written specification. Stages 1 to 3 need one, so write it before step 5.
+The specification that stages 1 to 3 need is in [TestShop requirements](../resources/testshop-requirements.md).
 
 ## Build steps
 
@@ -41,7 +41,7 @@ TestShop has no written specification. Stages 1 to 3 need one, so write it befor
 | 9. Full automation | Stages 1–9 on the buggy build | Three runs in a row end with a report, without a person, and meet the thresholds from steps 4 and 7 |
 | 10. Second project | A new profile for another application | Stages 1–5 and 9 work with no change in any workflow |
 
-**Current state:** step 1 is closed, as the self-test passes on n8n 2.45.4. Exploration has started without the executor router and the prompt log. In a trial on the login area, Antigravity found TS-01 to TS-08 and a Playwright replay reproduced them. An exploration of the fixed build has not been tried, so step 3 is open.
+**Current state:** step 1 is closed, as the self-test passes on n8n 2.45.4. Exploration has started without the executor router and the prompt log. In a trial on the login area, Antigravity found TS-01 to TS-08 and a Playwright replay reproduced them. The profile now covers every area, with one session per area, but a full exploration has not been run. An exploration of the fixed build has not been tried either, so steps 3 and 4 are open.
 
 Until step 9 is done, write to a separate test project in Jira. The thresholds in steps 3 and 4 are proposals to adjust after the first measurement.
 

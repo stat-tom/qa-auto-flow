@@ -16,10 +16,55 @@
         { "id": "LOG-7", "text": "The login page shows no navigation menu and no cart." },
         { "id": "LOG-8", "text": "The browser tab title is \"TestShop - Online Store\"." }
       ]
+    },
+    {
+      "code": "PRD",
+      "name": "Products",
+      "requirements": [
+        { "id": "PRD-1", "text": "The products page shows four products, each with a picture, name, description, price and an \"Add to cart\" button: Trail Backpack $29.99, Bike Light $9.99, Cotton T-Shirt $15.99, Fleece Jacket $49.99." },
+        { "id": "PRD-2", "text": "Every product picture loads and has the product name as its alternative text." },
+        { "id": "PRD-3", "text": "The list can be sorted by name (A to Z, Z to A) and by price (low to high, high to low). The default is name, A to Z." },
+        { "id": "PRD-4", "text": "Sorting by price compares the prices as numbers." },
+        { "id": "PRD-5", "text": "\"Add to cart\" puts the product in the cart once, and the button of that product changes to \"Remove\". \"Remove\" takes it out again." }
+      ]
+    },
+    {
+      "code": "CRT",
+      "name": "Cart",
+      "requirements": [
+        { "id": "CRT-1", "text": "The cart badge shows the number of products in the cart and follows every change. It is hidden when the cart is empty." },
+        { "id": "CRT-2", "text": "The cart page lists each added product with its name, description and price. An empty cart shows \"Your cart is empty.\"" },
+        { "id": "CRT-3", "text": "\"Remove\" on the cart page removes the chosen product and no other." },
+        { "id": "CRT-4", "text": "\"Continue Shopping\" opens the products page. \"Checkout\" opens the information form and is disabled when the cart is empty." },
+        { "id": "CRT-5", "text": "With an empty cart, the checkout information and overview pages cannot be opened. The cart page is shown instead." }
+      ]
+    },
+    {
+      "code": "CHK",
+      "name": "Checkout",
+      "requirements": [
+        { "id": "CHK-1", "text": "First Name, Last Name and Zip/Postal Code are required. A missing value shows \"First Name is required\", \"Last Name is required\" or \"Postal Code is required\", checked in this order. Spaces alone do not count as a value." },
+        { "id": "CHK-2", "text": "\"Continue\" with a complete form opens the overview. \"Cancel\" on the form returns to the cart." },
+        { "id": "CHK-3", "text": "The overview shows each product with its price, the payment method \"Test card ending 4242\", the first and last name under \"Shipping to\", and the delivery \"Standard (free)\"." },
+        { "id": "CHK-4", "text": "Item total is the sum of the product prices. Tax is 8% of the item total, rounded to cents. Total is item total plus tax." },
+        { "id": "CHK-5", "text": "\"Finish\" shows \"Thank you for your order!\" and the cart becomes empty. \"Back Home\" opens the products page." },
+        { "id": "CHK-6", "text": "\"Cancel\" on the overview returns to the products page and keeps the cart." }
+      ]
+    },
+    {
+      "code": "NAV",
+      "name": "Navigation",
+      "requirements": [
+        { "id": "NAV-1", "text": "Every page after sign-in has a menu button, the TestShop logo and a cart icon. The logo opens the products page and the cart icon opens the cart." },
+        { "id": "NAV-2", "text": "The menu offers \"All Items\", \"Logout\" and \"Reset App State\". \"All Items\" opens the products page." },
+        { "id": "NAV-3", "text": "\"Logout\" returns to the login page and clears the cart, the sort order and the checkout data." },
+        { "id": "NAV-4", "text": "\"Reset App State\" empties the cart and restores the default sort order. The user stays signed in." },
+        { "id": "NAV-5", "text": "Reloading the page keeps the signed-in user and the cart." }
+      ]
     }
   ],
   "out_of_scope": [],
   "executors": { "explore": "antigravity" },
-  "limits": { "max_revisions": 1, "max_new_bugs": 25, "min_reproductions": 2, "stage_timeout_min": 35 },
+  "limits": { "max_revisions": 1, "max_new_bugs": 50, "min_reproductions": 2, "stage_timeout_min": 160 },
   "human_approval": []
 }

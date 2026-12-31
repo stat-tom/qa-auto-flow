@@ -15,7 +15,7 @@ This page describes the part that is already built. For the planned stages, see 
 | QA 06 Errors | `qa06Errors` | Error workflow for stages. Turns a crash into an event |
 | QA 07 Status | `qa07Status` | Writes the [status file](#status-file). Called by the orchestrator |
 | QA 11 Explore | `qa11Explore` | Exploration stage: Antigravity tests the application. Needs the runner service, see [Setup](setup.md#test-testshop) |
-| QA 13 Retest | `qa13Retest` | Retest stage: Playwright replays each finding `min_reproductions` times, without a model |
+| QA 13 Retest | `qa13Retest` | Retest stage: Playwright replays each finding `min_reproductions` times, without a model. In the `jira_retest` pipeline, it replays the [Jira tickets that are Ready For Test](setup.md#retest-jira-tickets) |
 | QA 90 Self-test | `qa90SelfTest` | Self-test, run by hand. Also stands in for the stages of the `demo` pipeline, so it stays published |
 
 ## Status file
@@ -147,8 +147,10 @@ The `explore` pipeline also reads these fields, see [`projects/testshop.json`](.
 |---|---|
 | `target.base_url` | Address of the application for the retest, as seen from the browser container |
 | `target.host_url` | Address for Antigravity, as seen from the host. Without it, `base_url` is used |
-| `areas` | List of areas, each with a `name` and `requirements` (`id`, `text`). Every requirement needs a verdict |
+| `areas` | List of areas, each with a `name` and `requirements` (`id`, `text`). Cover the whole application: exploration runs one session per area and looks no further. Every requirement needs a verdict |
 | `agy_model` | Optional. A model name from `agy models` |
+
+The `jira_retest` pipeline needs `target` and `tracker.project_key`, the key of the Jira project, see [`projects/testshop-retest.json`](../projects/testshop-retest.json).
 
 The full design adds more fields, such as the issue tracker and exit criteria. See [Architecture](architecture.md#project-profile).
 
@@ -167,7 +169,7 @@ Rules with `drop_item` run first. The remaining rules then judge only the items 
 | `has_fields` | `fields` | The result lacks one of the fields. Dotted paths work, for example `meta.build` |
 | `items_have_fields` | `fields` | An item lacks one of the fields |
 | `unique_ids` | | Two items share an `id` |
-| `min_items` | `min` | There are fewer items than `min` |
+| `min_items` | `min`, optional `message` | There are fewer items than `min`. `message` replaces the default reason |
 | `max_items_limit` | `limit` | There are more items than the named profile limit |
 | `min_value_limit` | `field`, `limit` | A number in an item is below the named profile limit |
 | `in_scope` | | The `area` of an item is listed in `out_of_scope` |

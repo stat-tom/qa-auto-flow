@@ -4,7 +4,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## Exploration stage\nAntigravity tests the application through the runner service on the host. QA 13 Retest replays the findings afterwards.\n\nNeeds the runner service and the qa-runner credential, see docs/setup.md.",
+        "content": "## Exploration stage\nAntigravity tests the whole application through the runner service on the host, one session per area of the profile, one after another. QA 13 Retest replays the findings afterwards.\n\nNeeds the runner service and the qa-runner credential, see docs/setup.md.",
         "width": 560,
         "height": 170,
         "color": 7
@@ -56,32 +56,51 @@
     },
     {
       "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One session per area, so that a whole application fits into the time limit of a session.\nconst task = $('Task from orchestrator').first().json;\nconst areas = (task.profile.areas || []).filter((a) => (a.requirements || []).length);\n// Without such an area the profile is sent as it is, and the runner says what is missing.\nconst profiles = areas.length ? areas.map((a) => ({ ...task.profile, areas: [a] })) : [task.profile];\nreturn profiles.map((profile) => ({ json: { profile, feedback: task.feedback } }));"
+      },
+      "id": "a1f0c6b2-5d31-4f0a-9a11-000000000009",
+      "name": "One session per area",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 0]
+    },
+    {
+      "parameters": { "options": {} },
+      "id": "a1f0c6b2-5d31-4f0a-9a11-00000000000a",
+      "name": "Loop over areas",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [660, 0]
+    },
+    {
+      "parameters": {
         "method": "POST",
         "url": "http://172.19.0.1:8765/explore",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ profile: $('Task from orchestrator').first().json.profile, feedback: $('Task from orchestrator').first().json.feedback }) }}",
+        "jsonBody": "={{ JSON.stringify({ profile: $json.profile, feedback: $json.feedback }) }}",
         "options": { "timeout": 1800000 }
       },
       "id": "a1f0c6b2-5d31-4f0a-9a11-000000000004",
       "name": "Explore with Antigravity",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [440, 0],
+      "position": [880, 160],
       "credentials": { "httpHeaderAuth": { "id": "qaRunnerHeader", "name": "qa-runner" } }
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Puts the answer of the agent into the shape that the rules and the retest expect.\nconst task = $('Task from orchestrator').first().json;\nconst result = $input.first().json;\n\nconst areas = task.profile.areas || [];\nconst areaOf = (f) =>\n  (areas.find((a) => (a.requirements || []).some((r) => r.id === f.spec_ref)) || areas.find((a) => a.name === f.area) || {}).name || '';\n\nconst items = (result.findings || []).map((f, n) => ({\n  id: 'F-' + String(n + 1).padStart(2, '0'),\n  title: f.title, area: areaOf(f), spec_ref: f.spec_ref, also_violates: f.also_violates || [],\n  steps: f.steps, proof: f.proof, expected: f.expected, actual: f.actual, evidence: f.evidence,\n}));\n\n// The verdict follows from the recorded cases, not from a summary given by the agent.\nconst checked = areas.flatMap((a) => a.requirements || []).map((r) => {\n  const entry = (result.checked || []).find((c) => c.id === r.id);\n  const cases = (entry && entry.cases) || [];\n  const verdict = !cases.length ? 'not_tested' : cases.some((x) => !x.matches) ? 'failed' : 'passed';\n  return { id: r.id, cases, result: verdict };\n});\n\nreturn [{ json: {\n  run_id: task.run_id, stage: task.stage, step: task.step, revision: task.revision,\n  payload: {\n    meta: { executor: (task.profile.executors || {}).explore || 'antigravity', checked, denied_actions: [], agent: result.meta || {} },\n    items,\n  },\n} }];"
+        "jsCode": "// Joins the answers of all sessions into the shape that the rules and the retest expect.\nconst task = $('Task from orchestrator').first().json;\nconst sessions = $('One session per area').all().map((s) => (s.json.profile.areas || [])[0] || {});\nconst results = $input.all().map((i, n) => ({ ...i.json, area: sessions[n] }));\n\nconst areas = task.profile.areas || [];\nconst areaOf = (f, session) =>\n  (areas.find((a) => (a.requirements || []).some((r) => r.id === f.spec_ref)) || areas.find((a) => a.name === f.area) || session).name || '';\n\nconst items = results\n  .flatMap((result) => (result.findings || []).map((f) => ({ ...f, area: areaOf(f, result.area) })))\n  .map((f, n) => ({\n    id: 'F-' + String(n + 1).padStart(2, '0'),\n    title: f.title, area: f.area, spec_ref: f.spec_ref, also_violates: f.also_violates || [],\n    steps: f.steps, proof: f.proof, expected: f.expected, actual: f.actual, evidence: f.evidence,\n  }));\n\n// The verdict follows from the recorded cases, not from a summary given by the agent.\nconst checked = results.flatMap((result) => (result.area.requirements || []).map((r) => {\n  const entry = (result.checked || []).find((c) => c.id === r.id);\n  const cases = (entry && entry.cases) || [];\n  const verdict = !cases.length ? 'not_tested' : cases.some((x) => !x.matches) ? 'failed' : 'passed';\n  return { id: r.id, cases, result: verdict };\n}));\n\nconst agent = results.map((result) => ({ area: result.area.name, ...(result.meta || {}) }));\n\nreturn [{ json: {\n  run_id: task.run_id, stage: task.stage, step: task.step, revision: task.revision,\n  payload: {\n    meta: { executor: (task.profile.executors || {}).explore || 'antigravity', checked, denied_actions: [], agent },\n    items,\n  },\n} }];"
       },
       "id": "a1f0c6b2-5d31-4f0a-9a11-000000000007",
       "name": "Build result",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [660, 0]
+      "position": [880, -40]
     },
     {
       "parameters": {
@@ -94,13 +113,15 @@
       "name": "Submit result",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [880, 0]
+      "position": [1100, -40]
     }
   ],
   "connections": {
     "Task from orchestrator": { "main": [[{ "node": "Report start", "type": "main", "index": 0 }]] },
-    "Report start": { "main": [[{ "node": "Explore with Antigravity", "type": "main", "index": 0 }]] },
-    "Explore with Antigravity": { "main": [[{ "node": "Build result", "type": "main", "index": 0 }]] },
+    "Report start": { "main": [[{ "node": "One session per area", "type": "main", "index": 0 }]] },
+    "One session per area": { "main": [[{ "node": "Loop over areas", "type": "main", "index": 0 }]] },
+    "Loop over areas": { "main": [[{ "node": "Build result", "type": "main", "index": 0 }], [{ "node": "Explore with Antigravity", "type": "main", "index": 0 }]] },
+    "Explore with Antigravity": { "main": [[{ "node": "Loop over areas", "type": "main", "index": 0 }]] },
     "Build result": { "main": [[{ "node": "Submit result", "type": "main", "index": 0 }]] }
   },
   "settings": {
